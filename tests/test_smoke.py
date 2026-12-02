@@ -84,7 +84,9 @@ def test_policy_high_risk_and_metrics() -> None:
     assert "network_write" in decision.restricted_capabilities
     policy.record_metric("approval_request", approved=False)
     assert policy.metrics
-    assert policy.retire_rule("external_side_effect")
+    # Constitution hard rules cannot be retired.
+    assert policy.retire_rule("external_side_effect") is False
+    assert policy.retire_rule("default_allow")
 
 
 def test_template_incubation_promotion() -> None:
@@ -152,8 +154,9 @@ def test_denied_action_path() -> None:
         payload={"action": "external_side_effect"},
     )
     outcome = runner.run(work)
-    assert outcome.status == "denied"
-    assert outcome.decision == "deny"
+    assert outcome.status == "pending_approval"
+    assert outcome.decision == "wait"
+    assert outcome.result.get("approval_id")
 
 
 def test_subgraph_budget_attached_and_scaled_by_consequence() -> None:

@@ -25,6 +25,7 @@ class ControlJobKind(str, Enum):
     POLL_DISCORD = "control.poll_discord"
     POLL_WEBAPP = "control.poll_webapp"
     EXECUTE_WORK = "control.execute_work"
+    OBSERVE_GOAL = "control.observe_goal"
     DISPATCH_REMOTE_TASK = "control.dispatch_remote_task"
     OBSERVE_REMOTE_TASK = "control.observe_remote_task"
     RECONCILE_REMOTE_TASKS = "control.reconcile_remote_tasks"
@@ -191,6 +192,7 @@ class ControlGraph:
         ControlJobKind.POLL_DISCORD.value,
         ControlJobKind.POLL_WEBAPP.value,
         ControlJobKind.EXECUTE_WORK.value,
+        ControlJobKind.OBSERVE_GOAL.value,
         ControlJobKind.DISPATCH_REMOTE_TASK.value,
         ControlJobKind.OBSERVE_REMOTE_TASK.value,
         ControlJobKind.RECONCILE_REMOTE_TASKS.value,
@@ -205,6 +207,7 @@ class ControlGraph:
         poll_interval_seconds: float = MAX_TICK_SECONDS,
         on_cron_tick: Callable[[], list[dict[str, Any]]] | None = None,
         on_execute_work: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+        on_observe_goal: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
         on_dispatch_remote_task: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
         on_observe_remote_task: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
         on_reconcile_remote_tasks: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
@@ -217,6 +220,7 @@ class ControlGraph:
         self.poll_interval_seconds = poll_interval_seconds
         self.on_cron_tick = on_cron_tick
         self.on_execute_work = on_execute_work
+        self.on_observe_goal = on_observe_goal
         self.on_dispatch_remote_task = on_dispatch_remote_task
         self.on_observe_remote_task = on_observe_remote_task
         self.on_reconcile_remote_tasks = on_reconcile_remote_tasks
@@ -272,6 +276,22 @@ class ControlGraph:
             payload=payload,
         )
 
+    def schedule_goal_observe(
+        self,
+        goal_id: str,
+        *,
+        run_at: datetime | None = None,
+        sources: dict[str, Any] | None = None,
+        recurring_every_seconds: float | None = None,
+    ) -> TimedJob:
+        return self.queue.schedule(
+            ControlJobKind.OBSERVE_GOAL,
+            run_at=run_at or self.clock(),
+            payload={"goal_id": goal_id, "sources": dict(sources or {})},
+            recurring_every_seconds=recurring_every_seconds,
+            job_id=f"observe-goal:{goal_id}",
+        )
+
     def schedule_remote_dispatch(
         self,
         task_id: str,
@@ -322,6 +342,10 @@ class ControlGraph:
             if self.on_execute_work is None:
                 return {"kind": job.kind, "status": "no_handler", "payload": job.payload}
             return {"kind": job.kind, "outcome": self.on_execute_work(job.payload)}
+        if job.kind == ControlJobKind.OBSERVE_GOAL.value:
+            if self.on_observe_goal is None:
+                return {"kind": job.kind, "status": "no_handler", "payload": job.payload}
+            return {"kind": job.kind, "outcome": self.on_observe_goal(job.payload)}
         if job.kind == ControlJobKind.DISPATCH_REMOTE_TASK.value:
             if self.on_dispatch_remote_task is None:
                 return {"kind": job.kind, "status": "no_handler", "payload": job.payload}
