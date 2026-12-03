@@ -32,6 +32,7 @@ class TaskState(str, Enum):
     QUEUED = "queued"
     DISPATCHING = "dispatching"
     RUNNING = "running"
+    WAITING_ON_RESOURCE = "waiting_on_resource"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -78,6 +79,10 @@ class RemoteTask:
     artifacts: list[dict[str, Any]] = field(default_factory=list)
     log_buffer: list[dict[str, Any]] = field(default_factory=list)
     cancel_requested: bool = False
+    claimed_resources: list[str] = field(default_factory=list)
+    claim_id: str | None = None
+    claim_generation: int | None = None
+    acceptance_verdict: dict[str, Any] | None = None
     transitions: list[dict[str, Any]] = field(default_factory=list)
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     updated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
@@ -148,11 +153,19 @@ class RemoteTaskService:
         backend: ExecutionBackend | None = None,
         on_queued: Callable[[RemoteTask], None] | None = None,
         observe_backoff_seconds: float = 0.05,
+        claims: Any | None = None,
+        require_acceptance_verify: bool = True,
     ) -> None:
+        from june.tasks.claims import ResourceClaimStore
+
         self.store = store
         self.backend = backend
         self.on_queued = on_queued
         self.observe_backoff_seconds = observe_backoff_seconds
+        self.claims = claims if claims is not None else ResourceClaimStore(
+            store._store if hasattr(store, "_store") else None
+        )
+        self.require_acceptance_verify = require_acceptance_verify
 
     def submit_task(
         self,
@@ -164,19 +177,69 @@ class RemoteTaskService:
         goal_id: str | None = None,
         issue_id: str | None = None,
         metadata: dict[str, Any] | None = None,
+        claimed_resources: list[str] | None = None,
+        claim_owner: str = "june",
     ) -> RemoteTask:
+        workspace = dict(workspace or {})
+        resources = list(claimed_resources or workspace.get("claimed_resources") or [])
         task = RemoteTask(
             instruction=instruction,
             acceptance_criteria=list(acceptance_criteria or []),
-            workspace=dict(workspace or {}),
+            workspace=workspace,
             backend=backend or (self.backend.backend_id if self.backend else "fake"),
             goal_id=goal_id,
             issue_id=issue_id,
             metadata=dict(metadata or {}),
+            claimed_resources=resources,
         )
         self._transition(task, TaskState.ACCEPTED, reason="submitted")
         self.store.put(task)
+
+        if resources:
+            admission = self.claims.admit(
+                task_id=task.id,
+                workspace=workspace,
+                resources=resources,
+                owner=claim_owner,
+            )
+            if not admission.admitted:
+                task.metadata["blocking_claim_id"] = admission.blocking_claim_id
+                task.metadata["blocking_task_id"] = admission.blocking_task_id
+                task.result_summary = admission.reason
+                self._transition(task, TaskState.WAITING_ON_RESOURCE, reason=admission.reason)
+                self.store.put(task)
+                return task
+            assert admission.claim is not None
+            task.claim_id = admission.claim.id
+            task.claim_generation = admission.claim.generation
+
         self._transition(task, TaskState.QUEUED, reason="queued")
+        self.store.put(task)
+        if self.on_queued is not None:
+            self.on_queued(task)
+        return task
+
+    def try_admit_waiting(self, task_id: str, *, claim_owner: str = "june") -> RemoteTask | None:
+        """Re-attempt resource admission for a waiting task."""
+        task = self.store.get(task_id)
+        if task is None or task.state is not TaskState.WAITING_ON_RESOURCE:
+            return task
+        admission = self.claims.admit(
+            task_id=task.id,
+            workspace=task.workspace,
+            resources=task.claimed_resources,
+            owner=claim_owner,
+        )
+        if not admission.admitted:
+            task.metadata["blocking_claim_id"] = admission.blocking_claim_id
+            task.metadata["blocking_task_id"] = admission.blocking_task_id
+            return self.store.put(task)
+        assert admission.claim is not None
+        task.claim_id = admission.claim.id
+        task.claim_generation = admission.claim.generation
+        task.metadata.pop("blocking_claim_id", None)
+        task.metadata.pop("blocking_task_id", None)
+        self._transition(task, TaskState.QUEUED, reason="resource_claim_granted")
         self.store.put(task)
         if self.on_queued is not None:
             self.on_queued(task)
@@ -201,8 +264,10 @@ class RemoteTaskService:
             except Exception as exc:  # noqa: BLE001 - surface into task state
                 task.error = f"cancel_backend_error:{exc}"
                 self._transition(task, TaskState.NEEDS_ATTENTION, reason="cancel_failed")
+                self.claims.release_task(task.id, reason="cancel_failed")
                 return self.store.put(task)
         self._transition(task, TaskState.CANCELLED, reason="cancel_requested")
+        self.claims.release_task(task.id, reason="cancel_requested")
         return self.store.put(task)
 
     def get_task_logs(
@@ -338,8 +403,7 @@ class RemoteTaskService:
                 }
                 for a in self.backend.artifacts(task.external_run_id)
             ]
-            self._transition(task, TaskState.SUCCEEDED, reason="backend_succeeded")
-            return self.store.put(task)
+            return self._complete_with_acceptance(task, reason="backend_succeeded")
         if status.state is BackendRunState.CANCELLED:
             self._transition(task, TaskState.CANCELLED, reason="backend_cancelled")
             return self.store.put(task)
@@ -384,8 +448,7 @@ class RemoteTaskService:
             return self.store.put(task)
         if status.state is BackendRunState.SUCCEEDED:
             task.result_summary = status.summary
-            self._transition(task, TaskState.SUCCEEDED, reason="reconcile_succeeded")
-            return self.store.put(task)
+            return self._complete_with_acceptance(task, reason="reconcile_succeeded")
         if status.state is BackendRunState.CANCELLED:
             self._transition(task, TaskState.CANCELLED, reason="reconcile_cancelled")
             return self.store.put(task)
@@ -426,6 +489,47 @@ class RemoteTaskService:
             workspace=dict(task.workspace),
             metadata=dict(task.metadata),
         )
+
+    def _complete_with_acceptance(self, task: RemoteTask, *, reason: str) -> RemoteTask:
+        """US-RESIDUAL-01: backend success is a claim; independent criteria decide."""
+        from june.tasks.residual import verify_inherited_acceptance
+
+        if not self.require_acceptance_verify:
+            self._transition(task, TaskState.SUCCEEDED, reason=reason)
+            self.claims.release_task(task.id, reason="succeeded")
+            return self.store.put(task)
+
+        predecessor_done = bool(
+            task.metadata.get("predecessor_done")
+            or task.workspace.get("predecessor_done")
+        )
+        verdict = verify_inherited_acceptance(
+            task_id=task.id,
+            acceptance_criteria=list(task.acceptance_criteria),
+            workspace=dict(task.workspace),
+            predecessor_done=predecessor_done,
+        )
+        task.acceptance_verdict = verdict.to_dict()
+        if verdict.outcome == "succeeded":
+            self._transition(task, TaskState.SUCCEEDED, reason=reason)
+            self.claims.release_task(task.id, reason="succeeded")
+        elif verdict.outcome == "needs_attention":
+            task.error = verdict.notes or "acceptance_unverified"
+            task.failure_class = "acceptance_unverified"
+            self._transition(task, TaskState.NEEDS_ATTENTION, reason="acceptance_unverified")
+            self.claims.release_task(task.id, reason="needs_attention")
+        else:
+            failed = [
+                r.criterion_id
+                for r in verdict.results
+                if not r.passed and not r.unverified
+            ]
+            task.error = f"acceptance_failed:{','.join(failed)}"
+            task.failure_class = "acceptance_failed"
+            task.metadata["next_action"] = "repair_or_escalate"
+            self._transition(task, TaskState.FAILED, reason="acceptance_failed")
+            self.claims.release_task(task.id, reason="acceptance_failed")
+        return self.store.put(task)
 
     def _transition(self, task: RemoteTask, state: TaskState, *, reason: str) -> None:
         if task.state is state and task.transitions:

@@ -17,8 +17,14 @@ from june.issues import IssueStatus, IssueTracker
 from june.knowledge import KnowledgeGraph
 from june.outcomes import OutcomeLedger, OutcomeRecord
 from june.policy import AuthorityStore, OrchestrationPolicy, PolicyDecision
+from june.policy.execute_gate import FakeEffectBackend, authorize_execute
 from june.scheduler import RunnableWork, Scheduler
 from june.templates import TemplateRegistry
+
+# Capabilities that require a usable goal grant at Execute time.
+CONSEQUENTIAL_CAPS = frozenset(
+    {"send", "network_write", "external_side_effect", "notify", "read_status"}
+)
 
 
 @dataclass
@@ -50,6 +56,7 @@ class TaskRunner:
         outcomes: OutcomeLedger | None = None,
         approval_callback: Callable[[PolicyDecision, RunnableWork], bool] | None = None,
         chat_runner: Any | None = None,
+        effects: FakeEffectBackend | None = None,
     ) -> None:
         self.client = client or MechaHarnessClient()
         self.goals = goals or GoalStore()
@@ -64,6 +71,7 @@ class TaskRunner:
         self.outcomes = outcomes or OutcomeLedger()
         self.approval_callback = approval_callback
         self.chat_runner = chat_runner
+        self.effects = effects if effects is not None else FakeEffectBackend()
 
     def run(self, work: RunnableWork, *, template_name: str | None = None) -> TaskOutcome:
         started = datetime.now(timezone.utc)
@@ -138,25 +146,72 @@ class TaskRunner:
             goal_id=None if goal is None else goal.id,
             authority_ref=authority_ref,
             fallback=list(decision.grants),
-            capability=capability if capability in {"send", "network_write"} else None,
+            capability=capability if capability in CONSEQUENTIAL_CAPS else None,
         )
-        # Revoke-at-execute: consequential capabilities need a usable goal grant.
-        if capability in {"send", "network_write", "external_side_effect"} and goal is not None:
-            usable = self.authority.usable_for_goal(goal.id, capability=capability)
-            if not usable and capability not in decision.grants:
+        # US-EAL: consequential Execute uses ledger gate; knowledge/memory never grants.
+        if capability in CONSEQUENTIAL_CAPS and goal is not None:
+            partition = goal.partition_key()
+            memory_hints = self.knowledge.scoped_context(
+                subject=goal.id, partition=partition
+            )
+            gate = authorize_execute(
+                self.authority,
+                goal_id=goal.id,
+                capability=capability,
+                policy_version=self.policy.version,
+                events=self.authority.events,
+                resource=str(work.payload.get("resource") or "*"),
+                recipient=work.payload.get("recipient"),
+                knowledge_hints=memory_hints,
+            )
+            if not gate.allow:
                 self.policy.record_metric(
                     "grant_missing_at_execute",
                     goal_id=goal.id,
                     capability=capability,
                     authority_ref=authority_ref,
+                    reason=gate.reason,
+                    authorization_epoch=gate.authorization_epoch,
                 )
                 return TaskOutcome(
                     work_id=work.id,
                     status="denied",
-                    result={"reason": "authority_revoked_or_missing", "capability": capability},
+                    result={
+                        "reason": gate.reason,
+                        "capability": capability,
+                        "authorization_epoch": gate.authorization_epoch,
+                        "audit": gate.audit,
+                        "event_ids": gate.event_ids,
+                        "grant_ids": gate.grant_ids,
+                    },
                     decision="deny",
-                    policy={"reason": "authority_revoked_or_missing", "capability": capability},
+                    policy={
+                        "reason": gate.reason,
+                        "capability": capability,
+                        "authorization_epoch": gate.authorization_epoch,
+                    },
                 )
+            # Checkpoint/resume: payload may carry a planned epoch — must still match.
+            planned_epoch = work.payload.get("authorization_epoch")
+            if planned_epoch is not None and int(planned_epoch) > int(gate.authorization_epoch):
+                return TaskOutcome(
+                    work_id=work.id,
+                    status="denied",
+                    result={
+                        "reason": "authorization_epoch_stale",
+                        "capability": capability,
+                        "authorization_epoch": gate.authorization_epoch,
+                    },
+                    decision="deny",
+                    policy={"reason": "authorization_epoch_stale"},
+                )
+            self.effects.execute(
+                capability=capability,
+                goal_id=goal.id,
+                payload={"work_id": work.id, "authorization_epoch": gate.authorization_epoch},
+            )
+            work.payload["authorization_epoch"] = gate.authorization_epoch
+            work.payload["_eal_audit"] = gate.to_dict()
 
         if issue is not None:
             self.issues.transition(issue.id, IssueStatus.IN_PROGRESS, note="task_runner")

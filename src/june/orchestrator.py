@@ -20,13 +20,16 @@ from june.harness import MechaHarnessClient
 from june.issues import Issue, IssueTracker
 from june.knowledge import KnowledgeGraph
 from june.observe import ObservationStore, SideEffectAttempted, observe_goal_id
+from june.observe.initiative import InitiativeStore
 from june.outcomes import OutcomeLedger
 from june.persist import JsonStore
 from june.policy import PolicyStore
+from june.policy.execute_gate import FakeEffectBackend
 from june.runner import TaskOutcome, TaskRunner
 from june.scheduler import RunnableWork, Scheduler, ScheduleSpec, WakeReason
 from june.tasks import RemoteTask, RemoteTaskService, TaskState, TaskStore
 from june.tasks.backend import ExecutionBackend, FakeExecutionBackend
+from june.tasks.claims import ResourceClaimStore
 from june.tasks.dispatch import (
     bound_run_for_task,
     build_remote_task_graph,
@@ -76,10 +79,14 @@ class Orchestrator:
         self.chat_runner: ChatGraphRunner | None = None
         self.execution_backend: ExecutionBackend = execution_backend or FakeExecutionBackend()
         self.remote_worker = BackgroundGraphWorker()
+        self.claims = ResourceClaimStore(store)
+        self.effects = FakeEffectBackend()
+        self.initiative = InitiativeStore(store)
         self.tasks = RemoteTaskService(
             TaskStore(store),
             backend=self.execution_backend,
             on_queued=self._on_remote_task_queued,
+            claims=self.claims,
         )
         self.runner = TaskRunner(
             client=self.client,
@@ -94,6 +101,7 @@ class Orchestrator:
             advisor=self.advisor,
             outcomes=self.outcomes,
             chat_runner=None,
+            effects=self.effects,
         )
         self.control = ControlGraph(
             queue=WorkQueue(store),
@@ -526,6 +534,7 @@ class Orchestrator:
         goal_id: str | None = None,
         issue_id: str | None = None,
         metadata: dict[str, Any] | None = None,
+        claimed_resources: list[str] | None = None,
     ) -> RemoteTask:
         return self.tasks.submit_task(
             instruction=instruction,
@@ -535,6 +544,7 @@ class Orchestrator:
             goal_id=goal_id,
             issue_id=issue_id,
             metadata=metadata,
+            claimed_resources=claimed_resources,
         )
 
     def _enqueue_control_work(self, work: RunnableWork) -> None:

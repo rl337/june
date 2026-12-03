@@ -257,6 +257,10 @@ class AuthorityStore:
         self._memory: dict[str, AuthorityGrant] = {}
         self._pending: dict[str, PendingApproval] = {}
         self._store = store
+        # Lazy import avoids circular init; events are the trusted source trail.
+        from june.policy.execute_gate import AuthorityEventStore
+
+        self.events = AuthorityEventStore(store)
 
     def put(self, grant: AuthorityGrant) -> AuthorityGrant:
         self._memory[grant.id] = grant
@@ -288,8 +292,12 @@ class AuthorityStore:
         policy_version: str,
         expires_at: str | None = None,
         metadata: dict[str, Any] | None = None,
+        resource: str = "*",
+        actor: str = "principal",
     ) -> AuthorityGrant:
-        return self.put(
+        from june.policy.execute_gate import AuthorityEventKind, record_grant_event
+
+        grant = self.put(
             AuthorityGrant(
                 goal_id=goal_id,
                 scope=list(scope),
@@ -298,8 +306,18 @@ class AuthorityStore:
                 metadata=dict(metadata or {}),
             )
         )
+        record_grant_event(
+            self.events,
+            grant,
+            kind=AuthorityEventKind.GRANT,
+            actor=actor,
+            resource=resource,
+        )
+        return grant
 
     def revoke(self, grant_id: str, *, reason: str = "") -> AuthorityGrant | None:
+        from june.policy.execute_gate import record_revoke_event
+
         grant = self.get(grant_id)
         if grant is None:
             return None
@@ -307,7 +325,9 @@ class AuthorityStore:
         grant.revoked_at = datetime.now(timezone.utc).isoformat()
         if reason:
             grant.metadata["revoke_reason"] = reason
-        return self.put(grant)
+        self.put(grant)
+        record_revoke_event(self.events, grant, reason=reason)
+        return grant
 
     def usable_for_goal(
         self,

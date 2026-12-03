@@ -24,6 +24,20 @@
   constitution, memory freshness, earned autonomy, proactive observations.
 - **[Always-on standing goals](requirements/always-on-standing-goals.md)** —
   synthesis requirements map (DOTS + PA → June modules/phases).
+- **[Social-inspiration triage plan](inspiration/social-inspiration-triage-plan.md)** —
+  consolidated triage of draft PRs #25–#29 vs DOTS/PA/R* and a phased plan.
+- **[Social-inspiration gap stories](requirements/social-inspiration-gap-stories.md)** —
+  user stories for diffs vs landed always-on / remote-task implementation.
+- **[Cursor knowledge-change review](inspiration/cursor-agent-sdk-knowledge-change-review.md)** —
+  change-triggered review against versioned authoritative lessons (JUNE-KCR-01).
+- **[Residual-start verification](inspiration/trouble-residual-start-2026-10-29.md)** —
+  inherited-work / starting-state robustness candidates (JN-RESIDUAL-01/02).
+- **[EAL memory authority](inspiration/trouble-permission-memory-and-authority-laundering-2026-11-03.md)** —
+  memory must not authorize action (JN-EAL-01/02 → DOTS-04/05).
+- **[Durable work claims](inspiration/trouble-agenthaven-durable-work-claims-2026-11-10.md)** —
+  cross-task resource admission candidates (JN-CLAIM-01).
+- **[Proactive silence + workflow eval](inspiration/trouble-proactive-and-adaptive-workflow-2026-11-17.md)** —
+  intervene/silence ledger and adaptive workflow comparison (JN-INIT-01, JN-WF-01).
 - **[README](../README.md)** — project overview and setup.
 - **[AGENTS.md](../AGENTS.md)** — guidance for agents working in this repo.
 
