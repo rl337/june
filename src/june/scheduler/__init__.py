@@ -220,5 +220,8 @@ class Scheduler:
     def pending(self) -> list[RunnableWork]:
         return list(self._queue)
 
+    def list_schedules(self) -> list[ScheduleSpec]:
+        return list(self._schedules.values())
+
     def wake_history(self) -> list[dict[str, Any]]:
         return list(self._wake_history)

@@ -16,7 +16,7 @@ from june.harness import BoundRun, MechaHarnessClient, RunResult
 from june.issues import IssueStatus, IssueTracker
 from june.knowledge import KnowledgeGraph
 from june.outcomes import OutcomeLedger, OutcomeRecord
-from june.policy import OrchestrationPolicy, PolicyDecision
+from june.policy import AuthorityStore, OrchestrationPolicy, PolicyDecision
 from june.scheduler import RunnableWork, Scheduler
 from june.templates import TemplateRegistry
 
@@ -44,6 +44,7 @@ class TaskRunner:
         knowledge: KnowledgeGraph | None = None,
         templates: TemplateRegistry | None = None,
         policy: OrchestrationPolicy | None = None,
+        authority: AuthorityStore | None = None,
         scheduler: Scheduler | None = None,
         advisor: AdvisorOrchestrator | None = None,
         outcomes: OutcomeLedger | None = None,
@@ -57,6 +58,7 @@ class TaskRunner:
         self.knowledge = knowledge or KnowledgeGraph()
         self.templates = templates or TemplateRegistry()
         self.policy = policy or OrchestrationPolicy()
+        self.authority = authority or AuthorityStore()
         self.scheduler = scheduler or Scheduler()
         self.advisor = advisor or AdvisorOrchestrator()
         self.outcomes = outcomes or OutcomeLedger()
@@ -73,7 +75,7 @@ class TaskRunner:
             return self._run_chat(work, started=started)
         decision = self.policy.classify(action)
         if decision.require_approval:
-            approved = True
+            approved = False
             if self.approval_callback is not None:
                 approved = self.approval_callback(decision, work)
             self.policy.record_metric(
@@ -83,17 +85,77 @@ class TaskRunner:
                 work_id=work.id,
             )
             if not approved:
-                self.policy.record_metric("denied_action", action=action, work_id=work.id)
+                pending = self.authority.enqueue_approval(
+                    action=action,
+                    work_id=work.id,
+                    goal_id=work.goal_id,
+                    reason=decision.reason,
+                )
+                self.policy.record_metric(
+                    "pending_approval",
+                    action=action,
+                    work_id=work.id,
+                    approval_id=pending.id,
+                )
+                return TaskOutcome(
+                    work_id=work.id,
+                    status="pending_approval",
+                    result={
+                        "reason": decision.reason,
+                        "approval_id": pending.id,
+                    },
+                    decision="wait",
+                    policy={
+                        "require_approval": True,
+                        "pending_approval": True,
+                        "consequence": decision.consequence.value,
+                        "reason": decision.reason,
+                        "approval_id": pending.id,
+                    },
+                )
+
+        capability = str(work.payload.get("capability") or action)
+        authority_ref = None if goal is None else goal.authority_ref
+        # Isolation: never accept an authority_ref from another goal via payload.
+        payload_ref = work.payload.get("authority_ref")
+        if payload_ref and goal is not None and payload_ref != goal.authority_ref:
+            foreign = self.authority.get(str(payload_ref))
+            if foreign is not None and foreign.goal_id != goal.id:
+                self.policy.record_metric(
+                    "cross_goal_authority_blocked",
+                    goal_id=goal.id,
+                    foreign_goal_id=foreign.goal_id,
+                    authority_ref=payload_ref,
+                )
                 return TaskOutcome(
                     work_id=work.id,
                     status="denied",
-                    result={"reason": decision.reason},
+                    result={"reason": "cross_goal_authority_reuse"},
                     decision="deny",
-                    policy={
-                        "require_approval": True,
-                        "consequence": decision.consequence.value,
-                        "reason": decision.reason,
-                    },
+                    policy={"reason": "constitution:cross_goal_authority_reuse"},
+                )
+        grants = self.authority.resolve_grants(
+            goal_id=None if goal is None else goal.id,
+            authority_ref=authority_ref,
+            fallback=list(decision.grants),
+            capability=capability if capability in {"send", "network_write"} else None,
+        )
+        # Revoke-at-execute: consequential capabilities need a usable goal grant.
+        if capability in {"send", "network_write", "external_side_effect"} and goal is not None:
+            usable = self.authority.usable_for_goal(goal.id, capability=capability)
+            if not usable and capability not in decision.grants:
+                self.policy.record_metric(
+                    "grant_missing_at_execute",
+                    goal_id=goal.id,
+                    capability=capability,
+                    authority_ref=authority_ref,
+                )
+                return TaskOutcome(
+                    work_id=work.id,
+                    status="denied",
+                    result={"reason": "authority_revoked_or_missing", "capability": capability},
+                    decision="deny",
+                    policy={"reason": "authority_revoked_or_missing", "capability": capability},
                 )
 
         if issue is not None:
@@ -106,11 +168,15 @@ class TaskRunner:
         query = str(work.payload.get("query", ""))
         context_refs = list(self.documents.as_context_items(query, limit=3))
         subject = goal.id if goal is not None else None
-        context_refs.extend(self.knowledge.scoped_context(subject=subject))
+        partition = None if goal is None else goal.partition_key()
+        context_refs.extend(
+            self.knowledge.scoped_context(subject=subject, partition=partition)
+        )
 
         budget = budget_for_decision(
             decision,
-            override=budget_from_payload(work.payload),
+            override=budget_from_payload(work.payload)
+            or (None if goal is None else budget_from_payload(goal.budget_policy)),
         )
 
         bound = self.client.bind_template(
@@ -118,13 +184,14 @@ class TaskRunner:
             bindings={
                 "wake_reason": work.reason.value,
                 "goal_title": None if goal is None else goal.title,
+                "goal_partition": partition,
                 "task": work.payload.get("task") or (None if goal is None else goal.title),
                 **work.payload,
             },
             goal_id=work.goal_id,
             issue_id=work.issue_id,
             policy_version=self.policy.version,
-            grants=decision.grants,
+            grants=grants,
             context_refs=context_refs,
             node_kinds=spec.node_kinds,
             budget=budget,
@@ -193,9 +260,11 @@ class TaskRunner:
             policy={
                 "require_approval": decision.require_approval,
                 "consequence": decision.consequence.value,
-                "grants": decision.grants,
+                "grants": grants,
                 "reason": decision.reason,
                 "budget_policy": budget.to_dict(),
+                "authority_ref": authority_ref,
+                "goal_partition": partition,
             },
         )
 

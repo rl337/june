@@ -18,6 +18,13 @@ class FactKind(str, Enum):
     STABLE = "stable"
 
 
+class TrustLevel(str, Enum):
+    UNTRUSTED = "untrusted"
+    CHANNEL = "channel"
+    VERIFIED = "verified"
+    CONSTITUTION = "constitution"
+
+
 @dataclass
 class KnowledgeFact:
     subject: str
@@ -30,17 +37,26 @@ class KnowledgeFact:
     valid_to: str | None = None
     provenance: dict[str, Any] = field(default_factory=dict)
     authoritative: bool = False
+    # Cross-channel memory trust tags (DOTS-05 / PA-02/03).
+    source: str | None = None
+    freshness: str | None = None  # ISO timestamp of underlying observation
+    sensitivity: str = "normal"  # normal | sensitive | restricted
+    trust: TrustLevel = TrustLevel.UNTRUSTED
+    partition: str | None = None  # goal context partition
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["kind"] = self.kind.value
+        data["trust"] = self.trust.value
         return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> KnowledgeFact:
         payload = dict(data)
         payload["kind"] = FactKind(payload.get("kind", FactKind.INFERRED.value))
+        trust = payload.get("trust", TrustLevel.UNTRUSTED.value)
+        payload["trust"] = TrustLevel(trust)
         return cls(**{k: v for k, v in payload.items() if k in cls.__dataclass_fields__})
 
 
@@ -53,6 +69,8 @@ class KnowledgeGraph:
 
     def propose(self, fact: KnowledgeFact) -> KnowledgeFact:
         fact.authoritative = False
+        if fact.freshness is None:
+            fact.freshness = fact.created_at
         self._facts[fact.id] = fact
         if self._store is not None:
             self._store.put_item("knowledge", fact.id, fact.to_dict())
@@ -65,6 +83,8 @@ class KnowledgeGraph:
         fact.authoritative = True
         if fact.kind is FactKind.INFERRED:
             fact.kind = FactKind.STABLE
+        if fact.trust in (TrustLevel.UNTRUSTED, TrustLevel.CHANNEL):
+            fact.trust = TrustLevel.VERIFIED
         self._facts[fact.id] = fact
         if self._store is not None:
             self._store.put_item("knowledge", fact.id, fact.to_dict())
@@ -88,6 +108,8 @@ class KnowledgeGraph:
         subject: str | None = None,
         kind: FactKind | None = None,
         authoritative_only: bool = False,
+        partition: str | None = None,
+        min_trust: TrustLevel | None = None,
     ) -> list[KnowledgeFact]:
         if self._store is not None:
             for raw in self._store.list_items("knowledge"):
@@ -100,9 +122,25 @@ class KnowledgeGraph:
             facts = [f for f in facts if f.kind is kind]
         if authoritative_only:
             facts = [f for f in facts if f.authoritative]
+        if partition is not None:
+            facts = [f for f in facts if f.partition == partition]
+        if min_trust is not None:
+            order = [
+                TrustLevel.UNTRUSTED,
+                TrustLevel.CHANNEL,
+                TrustLevel.VERIFIED,
+                TrustLevel.CONSTITUTION,
+            ]
+            min_idx = order.index(min_trust)
+            facts = [f for f in facts if order.index(f.trust) >= min_idx]
         return facts
 
-    def scoped_context(self, *, subject: str | None = None) -> list[dict[str, Any]]:
+    def scoped_context(
+        self,
+        *,
+        subject: str | None = None,
+        partition: str | None = None,
+    ) -> list[dict[str, Any]]:
         """Materialize a small ContextProvider-style payload for MechaHarness."""
         return [
             {
@@ -114,6 +152,17 @@ class KnowledgeGraph:
                 "confidence": f.confidence,
                 "authoritative": f.authoritative,
                 "provenance": f.provenance,
+                "source": f.source,
+                "freshness": f.freshness,
+                "sensitivity": f.sensitivity,
+                "trust": f.trust.value,
+                "partition": f.partition,
+                # Explicit: prior approval memory is never an auth token.
+                "not_authorization": True,
             }
-            for f in self.query(subject=subject, authoritative_only=True)
+            for f in self.query(
+                subject=subject,
+                partition=partition,
+                authoritative_only=True,
+            )
         ]

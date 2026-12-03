@@ -12,12 +12,14 @@ from june.advisor import AdvisorOrchestrator
 from june.channels import ChannelMessage, ChannelReply, ContentPart
 from june.chat import CHAT_TEMPLATE
 from june.control import ControlGraph, WorkQueue
+from june.corrections import CorrectionStore
 from june.documents import DocumentStore
 from june.dreaming import DreamingService
 from june.goals import Goal, GoalStatus, GoalStore
 from june.harness import MechaHarnessClient
 from june.issues import Issue, IssueTracker
 from june.knowledge import KnowledgeGraph
+from june.observe import ObservationStore, SideEffectAttempted, observe_goal_id
 from june.outcomes import OutcomeLedger
 from june.persist import JsonStore
 from june.policy import PolicyStore
@@ -58,10 +60,13 @@ class Orchestrator:
         self.issues = IssueTracker(store)
         self.documents = DocumentStore(store)
         self.knowledge = KnowledgeGraph(store)
+        self.observations = ObservationStore(store)
+        self.corrections = CorrectionStore(store)
         self.templates = TemplateRegistry(store)
         self.scheduler = Scheduler(store)
         self.policy_store = PolicyStore(store)
         self.policy = self.policy_store.active
+        self.authority = self.policy_store.authority
         self.advisor = AdvisorOrchestrator(store)
         self.dreaming = DreamingService(store)
         self.outcomes = OutcomeLedger(store)
@@ -84,6 +89,7 @@ class Orchestrator:
             knowledge=self.knowledge,
             templates=self.templates,
             policy=self.policy,
+            authority=self.authority,
             scheduler=self.scheduler,
             advisor=self.advisor,
             outcomes=self.outcomes,
@@ -94,6 +100,7 @@ class Orchestrator:
             store=store,
             on_cron_tick=self._on_cron_tick,
             on_execute_work=self._on_execute_work,
+            on_observe_goal=self._on_observe_goal,
             on_dispatch_remote_task=self._on_dispatch_remote_task,
             on_observe_remote_task=self._on_observe_remote_task,
             on_reconcile_remote_tasks=self._on_reconcile_remote_tasks,
@@ -181,6 +188,7 @@ class Orchestrator:
                     asdict(SoftPoint("pollers", "Telegram/Discord/webapp adapters")),
                     asdict(SoftPoint("cron", "June ScheduleSpec materialization")),
                     asdict(SoftPoint("execute_work", "TaskRunner / MechaHarness binding")),
+                    asdict(SoftPoint("observe_goal", "Standing-goal observe-only jobs")),
                     asdict(SoftPoint("remote_tasks", "Durable remote task dispatch/observe")),
                 ],
                 provenance={"owns": "june", "entry": "june run"},
@@ -572,10 +580,131 @@ class Orchestrator:
             "run_id": outcome.run_id,
         }
 
-    def create_goal(self, title: str, completion_criteria: str, *, priority: int = 0) -> Goal:
+    def _on_observe_goal(self, payload: dict[str, Any]) -> dict[str, Any]:
+        goal_id = str(payload.get("goal_id") or "")
+        if not goal_id:
+            return {"status": "error", "error": "missing_goal_id"}
+        sources = dict(payload.get("sources") or {})
+        action = str(payload.get("action") or "observe")
+        try:
+            observation = observe_goal_id(
+                goal_id,
+                goals=self.goals,
+                store=self.observations,
+                sources=sources,
+                action=action,
+            )
+        except SideEffectAttempted as exc:
+            self.policy.record_metric(
+                "observe_side_effect_blocked",
+                goal_id=goal_id,
+                action=action,
+                error=str(exc),
+            )
+            return {
+                "status": "denied",
+                "goal_id": goal_id,
+                "error": str(exc),
+                "reason": "observe_cannot_execute_side_effects",
+            }
+        except KeyError as exc:
+            return {"status": "error", "error": str(exc), "goal_id": goal_id}
+        cursor = observation.created_at
+        self.goals.advance_cursor(goal_id, cursor)
+        return {
+            "status": "observed",
+            "goal_id": goal_id,
+            "observation_id": observation.id,
+            "summary": observation.summary,
+            "evidence_count": len(observation.evidence),
+            "proposed_next_action": observation.proposed_next_action,
+        }
+
+    def create_goal(
+        self,
+        title: str,
+        completion_criteria: str,
+        *,
+        priority: int = 0,
+        owner: str = "principal",
+        purpose: str = "",
+        allowed_sources: list[str] | None = None,
+        authority_ref: str | None = None,
+        budget_policy: dict[str, Any] | None = None,
+        context_partition: str | None = None,
+    ) -> Goal:
         return self.goals.put(
-            Goal(title=title, completion_criteria=completion_criteria, priority=priority)
+            Goal(
+                title=title,
+                completion_criteria=completion_criteria,
+                priority=priority,
+                owner=owner,
+                purpose=purpose or title,
+                allowed_sources=list(allowed_sources or []),
+                authority_ref=authority_ref,
+                budget_policy=dict(budget_policy or {}),
+                context_partition=context_partition,
+            )
         )
+
+    def schedule_goal_observe(
+        self,
+        goal_id: str,
+        *,
+        sources: dict[str, Any] | None = None,
+        recurring_every_seconds: float | None = None,
+        run_at: datetime | None = None,
+    ) -> Any:
+        return self.control.schedule_goal_observe(
+            goal_id,
+            sources=sources,
+            recurring_every_seconds=recurring_every_seconds,
+            run_at=run_at,
+        )
+
+    def grant_authority(
+        self,
+        goal_id: str,
+        *,
+        scope: list[str],
+        expires_at: str | None = None,
+        attach_to_goal: bool = True,
+    ) -> Any:
+        grant = self.authority.grant(
+            goal_id=goal_id,
+            scope=scope,
+            policy_version=self.policy.version,
+            expires_at=expires_at,
+        )
+        if attach_to_goal:
+            goal = self.goals.get(goal_id)
+            if goal is not None:
+                goal.authority_ref = grant.id
+                self.goals.put(goal)
+        return grant
+
+    def record_correction(
+        self,
+        summary: str,
+        *,
+        goal_id: str | None = None,
+        failure_class: str | None = None,
+        evidence: dict[str, Any] | None = None,
+        promote: bool = False,
+    ) -> Any:
+        correction = self.corrections.record(
+            summary,
+            goal_id=goal_id,
+            failure_class=failure_class,
+            evidence=evidence,
+        )
+        if promote:
+            self.corrections.promote_to_backlog(
+                correction.id,
+                issues=self.issues,
+                min_count=1,
+            )
+        return correction
 
     def create_issue(self, title: str, *, goal_id: str | None = None) -> Issue:
         return self.issues.put(Issue(title=title, goal_id=goal_id))
@@ -662,11 +791,53 @@ class Orchestrator:
             }
             for t in self.tasks.list_tasks()[:20]
         ]
+        waiting_goals = [
+            {"id": g.id, "title": g.title, "status": g.status.value}
+            for g in self.goals.list(status=GoalStatus.WAITING)
+        ]
+        paused_goals = [
+            {"id": g.id, "title": g.title, "status": g.status.value}
+            for g in self.goals.list(status=GoalStatus.PAUSED)
+        ]
+        pending_approvals = [
+            {
+                "id": p.id,
+                "action": p.action,
+                "work_id": p.work_id,
+                "goal_id": p.goal_id,
+                "reason": p.reason,
+                "created_at": p.created_at,
+            }
+            for p in self.authority.pending_approvals(open_only=True)
+        ]
+        observations = self.observations.list()[:20]
+        missed_schedules = self._missed_schedules()
         return {
             "goals": len(self.goals.list()),
             "active_goals": len(self.goals.list(status=GoalStatus.ACTIVE)),
+            "waiting_goals": waiting_goals,
+            "paused_goals": paused_goals,
             "issues": len(self.issues.list()),
             "pending_work": len(self.scheduler.pending()),
+            "pending_approvals": pending_approvals,
+            "observations": {
+                "count": len(self.observations.list()),
+                "recent": [
+                    {
+                        "id": o.id,
+                        "goal_id": o.goal_id,
+                        "kind": o.kind.value,
+                        "summary": o.summary,
+                        "created_at": o.created_at,
+                    }
+                    for o in observations
+                ],
+            },
+            "missed_schedules": missed_schedules,
+            "corrections": {
+                "open": len(self.corrections.list()),
+                "frequency": self.corrections.frequency(),
+            },
             "control": self.control.describe(),
             "templates": [spec.name for spec in self.templates.list()],
             "promotion_candidates": [
@@ -674,8 +845,33 @@ class Orchestrator:
             ],
             "outcomes": self.outcomes.summary(),
             "policy_version": self.policy.version,
+            "constitution_version": self.policy.constitution_version,
             "mechaharness": self.client.connect(),
             "junespark": junespark,
             "remote_tasks": remote,
             "remote_task_recent": recent,
         }
+
+    def _missed_schedules(self) -> list[dict[str, Any]]:
+        """Schedules whose next_run_at is in the past (ops visibility, DOTS-07)."""
+        now = datetime.now(timezone.utc)
+        missed: list[dict[str, Any]] = []
+        for spec in self.scheduler.list_schedules():
+            if not spec.enabled:
+                continue
+            try:
+                next_at = datetime.fromisoformat(spec.next_run_at)
+            except ValueError:
+                continue
+            if next_at.tzinfo is None:
+                next_at = next_at.replace(tzinfo=timezone.utc)
+            if next_at < now:
+                missed.append(
+                    {
+                        "schedule_id": spec.id,
+                        "goal_id": spec.goal_id,
+                        "next_run_at": spec.next_run_at,
+                        "overdue_seconds": (now - next_at).total_seconds(),
+                    }
+                )
+        return missed
