@@ -26,6 +26,8 @@
   synthesis requirements map (DOTS + PA → June modules/phases).
 - **[Social-inspiration triage plan](inspiration/social-inspiration-triage-plan.md)** —
   consolidated triage of draft PRs #25–#29 vs DOTS/PA/R* and a phased plan.
+- **[Social-inspiration gap stories](requirements/social-inspiration-gap-stories.md)** —
+  user stories for diffs vs landed always-on / remote-task implementation.
 - **[Cursor knowledge-change review](inspiration/cursor-agent-sdk-knowledge-change-review.md)** —
   change-triggered review against versioned authoritative lessons (JUNE-KCR-01).
 - **[Residual-start verification](inspiration/trouble-residual-start-2026-10-29.md)** —

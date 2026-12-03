@@ -177,3 +177,6 @@ second task dispatcher to satisfy any dossier above.
 Promotion rule: a candidate ID becomes normative only when its acceptance
 anchors land in `docs/requirements/` **and** a deterministic fixture exists.
 Until then it stays inspiration.
+
+Implementable backlog for the gaps (with baseline vs missing called out):
+[`../requirements/social-inspiration-gap-stories.md`](../requirements/social-inspiration-gap-stories.md).
