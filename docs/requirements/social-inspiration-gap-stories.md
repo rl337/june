@@ -1,13 +1,12 @@
 # User stories: social-inspiration gaps
 
-Status: **candidate acceptance stories** for the diffs between consolidated
-inspiration (#25–#29 / PR #31 triage) and what June already implements on
-`main` (always-on #30 + remote-task baseline).
+Status: **implemented on branch with acceptance tests** (PR #31 follow-on).
+Stories cover the diffs between consolidated inspiration (#25–#29 triage) and
+what June already had on `main` (always-on #30 + remote-task baseline).
 
-These are the stories to implement next. They do **not** restate landed
-DOTS/PA/R* acceptance. Inspiration dossiers remain evidence; this file is the
-implementation backlog until each story is wired into fixtures and (where
-needed) normative subsections of always-on / remote-task docs.
+They do **not** restate landed DOTS/PA/R* acceptance. Fixtures live under
+`tests/test_gap_us_*.py`. Inspiration dossiers remain evidence; promote
+normative subsections into always-on / remote-task docs as needed.
 
 ## Already implemented (no new story)
 
@@ -285,6 +284,17 @@ policy; optional eval harness only.
 
 ---
 
+## Acceptance tests (landed)
+
+| Story | Tests |
+| --- | --- |
+| US-EAL-01/02/03 | `tests/test_gap_us_eal.py` |
+| US-CLAIM-01 | `tests/test_gap_us_claim.py` |
+| US-RESIDUAL-01/02 | `tests/test_gap_us_residual.py` |
+| US-KCR-01 | `tests/test_gap_us_kcr.py` |
+| US-INIT-01 | `tests/test_gap_us_init.py` |
+| US-WF-01 | `tests/test_gap_us_wf.py` |
+
 ## Suggested implementation order
 
 1. **US-EAL-01** then **US-EAL-02** (harden #30 authority).
@@ -292,6 +302,8 @@ policy; optional eval harness only.
 3. **US-KCR-01** offline fixture → event/publication adapters.
 4. **US-INIT-01** on observe/decision ledger.
 5. Eval suite: **US-EAL-03**, **US-RESIDUAL-02**, **US-WF-01**.
+
+All of the above are implemented on this branch with the fixtures above.
 
 ## Ownership
 
