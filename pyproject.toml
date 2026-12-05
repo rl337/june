@@ -43,6 +43,9 @@ console = [
   "uvicorn[standard]>=0.30",
   "python-multipart>=0.0.9",
 ]
+authoring = [
+  "unchartable>=0.3.0; python_version >= '3.11'",
+]
 container = [
   "mechaharness>=0.5.0",
   "fastapi>=0.115",

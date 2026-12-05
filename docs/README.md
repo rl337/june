@@ -16,6 +16,8 @@
   incubating `june.imagegen` against ComfyUI (Flux2 / Qwen Image).
 - **[Interactive chat + channels](requirements/interactive-chat-channels.md)** —
   channel-agnostic `june.chat` recipe, `generate_image` tool, REST/console fronts.
+- **[Recipe authoring studio](requirements/recipe-authoring-studio.md)** —
+  Unchartable flowchart authoring services for incubating June recipes.
 - **[Eval research brief](inspiration/eval-research.md)** — application-level
   evaluation research handoff.
 - **[OpenAI Dots always-on inspiration](inspiration/openai-dots-always-on-agent-inspiration.md)** —
