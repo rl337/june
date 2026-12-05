@@ -66,6 +66,11 @@ def create_app(
     async def index() -> Any:
         return FileResponse(static_root / "index.html")
 
+    @app.get("/creator")
+    async def creator() -> Any:
+        """Agent creator preview — flowchart authoring + BT skin gallery."""
+        return FileResponse(static_root / "creator.html")
+
     @app.get("/api/snapshot")
     async def api_snapshot() -> Any:
         return JSONResponse(hub.snapshot().to_dict())

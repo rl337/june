@@ -1,5 +1,7 @@
 /** Continuous zoom/pan graph viewport with content-sized nested nodes. */
 
+import { appendSkinnedGlyph, ensureSkinDefs, injectSkinDefsSync } from "./skin.js";
+
 const NS = "http://www.w3.org/2000/svg";
 const MIN_ZOOM = 0.15;
 const MAX_ZOOM = 8;
@@ -22,7 +24,28 @@ export class GraphViewport {
     this._dragLast = null;
     this._raf = null;
     this._index = new Map();
+    this._skin = null;
+    this._skinLoading = null;
     this._bindInput();
+    this._ensureSkin();
+  }
+
+  _ensureSkin() {
+    if (this._skin) return Promise.resolve(this._skin);
+    if (this._skinLoading) return this._skinLoading;
+    this._skinLoading = ensureSkinDefs(this.svg)
+      .then((manifest) => {
+        this._skin = manifest;
+        this._skinLoading = null;
+        this.render();
+        return manifest;
+      })
+      .catch((err) => {
+        this._skinLoading = null;
+        console.warn("Bubble Trouble skin load failed; glyphs may be plain", err);
+        return null;
+      });
+    return this._skinLoading;
   }
 
   setWorld(world, { preserveCamera = true } = {}) {
@@ -221,9 +244,9 @@ export class GraphViewport {
     const vb = this._viewBox();
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
 
-    const defs = el("defs");
-    appendBubbleTroubleDefs(defs);
-    svg.appendChild(defs);
+    // Skin defs come from baked assets (skin-defs.svg). Sync reinject after clear.
+    if (this._skin) injectSkinDefsSync(svg);
+    else this._ensureSkin();
 
     const root = el("g", { class: "world-root" });
     svg.appendChild(root);
@@ -237,6 +260,7 @@ export class GraphViewport {
         zoom: this.zoom,
         selectedId: this.selectedId,
         runningIds,
+        skin: this._skin,
         onSelect: (id) => this.select(id),
         onStackBadge: (n) => {
           if (this.onStackBadge) this.onStackBadge(n);
@@ -484,73 +508,37 @@ function drawNodeTree(layer, node, ctx) {
     });
   }
 
-  // Role → Bubble Trouble glyph. Chambers/dives are soft membranes; doors are
-  // ridged tiles; beads are compact coral/magenta pills.
+  // Role → Bubble Trouble glyph via baked skin assets (+ nine-slice doors).
   const soft = glyph !== "door";
-  let rx;
-  if (glyph === "dive") rx = Math.min(28, Math.max(16, node.h * 0.36));
-  else if (glyph === "bead") rx = Math.min(18, Math.max(12, node.h * 0.42));
-  else if (glyph === "chamber" || glyph === "badge")
-    rx = Math.min(26, Math.max(14, node.h * 0.28));
-  else if (glyph === "plaque") rx = 10;
-  else rx = 4;
-
-  let fill;
-  let opacity;
-  if (frontier === "failed") {
-    fill = "#7a1020";
-    opacity = reveal ? "0.45" : "0.88";
-  } else if (frontier === "running") {
-    fill = soft ? "#e85a4f" : "#ff5eb0";
-    opacity = reveal ? "0.28" : "0.85";
-  } else if (frontier === "occupied") {
-    fill = soft ? "#8a2858" : "#6a3a90";
-    opacity = reveal ? "0.22" : "0.7";
-  } else if (frontier === "recent") {
-    fill = soft ? "#5a2048" : "#4a3a7a";
-    opacity = reveal ? "0.24" : "0.75";
-  } else {
-    fill = soft ? "#4a1848" : "#3a2a6e";
-    opacity = reveal ? "0.26" : "0.9";
-  }
-  const stroke =
-    selected
-      ? "#5eeaff"
-      : frontier === "failed"
-        ? "#ff3b2f"
-        : frontier === "running"
-          ? "#ffffff"
-          : frontier === "occupied"
-            ? "#ff8ec8"
-            : soft
-              ? "#ff5eb0"
-              : "#2ad49a";
-  const rect = el("rect", {
-    x: 0,
-    y: 0,
-    width: node.w,
-    height: node.h,
-    rx,
-    ry: rx,
-    fill,
-    "fill-opacity": opacity,
-    stroke,
-    "stroke-width": selected ? 3 : live ? 2.35 : 1.25,
-  });
-  if (frontier === "running") rect.setAttribute("filter", "url(#glow)");
-  else if (frontier === "occupied") rect.setAttribute("filter", "url(#glowOccupied)");
-  g.dataset.running = frontier === "running" ? "1" : "0";
-  g.dataset.shape = soft ? "soft" : "hard";
-  g.appendChild(rect);
-
-  if (soft) {
-    appendBubbleSpecular(g, node.w, node.h, rx, {
-      running: frontier === "running",
+  if (ctx.skin) {
+    appendSkinnedGlyph(g, ctx.skin, {
+      glyph,
+      frontier,
+      w: node.w,
+      h: node.h,
+      selected,
       reveal,
-      occupied: frontier === "occupied",
+      live,
     });
   } else {
-    appendTileTexture(g, node.w, node.h, rx, { reveal });
+    // Skin still loading — flat placeholder so layout stays readable.
+    const rx = soft ? Math.min(26, Math.max(14, node.h * 0.28)) : 4;
+    g.appendChild(
+      el("rect", {
+        x: 0,
+        y: 0,
+        width: node.w,
+        height: node.h,
+        rx,
+        ry: rx,
+        fill: soft ? "#4a1848" : "#3a2a6e",
+        "fill-opacity": reveal ? "0.26" : "0.85",
+        stroke: selected ? "#5eeaff" : soft ? "#ff5eb0" : "#2ad49a",
+        "stroke-width": selected ? 3 : 1.25,
+      }),
+    );
+    g.dataset.shape = soft ? "soft" : "hard";
+    g.dataset.running = frontier === "running" ? "1" : "0";
   }
 
   if (node.label && screenH >= LABEL_MIN_PX) {
@@ -630,6 +618,7 @@ function drawNodeTree(layer, node, ctx) {
         zoom: ctx.zoom,
         selectedId: ctx.selectedId,
         runningIds: ctx.runningIds,
+        skin: ctx.skin,
         onSelect: ctx.onSelect,
         onStackBadge: ctx.onStackBadge,
         onStackCard: ctx.onStackCard,
@@ -648,6 +637,7 @@ function drawNodeTree(layer, node, ctx) {
         zoom: ctx.zoom,
         selectedId: ctx.selectedId,
         runningIds: ctx.runningIds,
+        skin: ctx.skin,
         onSelect: ctx.onSelect,
         onStackBadge: ctx.onStackBadge,
         onStackCard: ctx.onStackCard,
@@ -657,243 +647,6 @@ function drawNodeTree(layer, node, ctx) {
   }
 
   layer.appendChild(g);
-}
-
-function appendBubbleTroubleDefs(defs) {
-  // Magenta/coral running glow (Norfair energy, not green-only).
-  const glow = el("filter", { id: "glow" });
-  glow.innerHTML =
-    '<feGaussianBlur stdDeviation="3.5" result="b"/><feColorMatrix in="b" type="matrix" values="0 0 0 0 1  0 0 0 0 0.35  0 0 0 0 0.55  0 0 0 0.8 0" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge>';
-  defs.appendChild(glow);
-
-  const glowOcc = el("filter", { id: "glowOccupied" });
-  glowOcc.innerHTML =
-    '<feGaussianBlur stdDeviation="2.2" result="b"/><feColorMatrix in="b" type="matrix" values="0 0 0 0 1  0 0 0 0 0.45  0 0 0 0 0.7  0 0 0 0.45 0" result="g"/><feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge>';
-  defs.appendChild(glowOcc);
-
-  const arrow = el("marker", {
-    id: "edgeArrow",
-    viewBox: "0 0 10 10",
-    refX: "9",
-    refY: "5",
-    markerWidth: "6",
-    markerHeight: "6",
-    orient: "auto-start-reverse",
-  });
-  arrow.appendChild(el("path", { d: "M 0 0 L 10 5 L 0 10 z", fill: "#6a4cb8" }));
-  defs.appendChild(arrow);
-  const arrowLive = el("marker", {
-    id: "edgeArrowLive",
-    viewBox: "0 0 10 10",
-    refX: "9",
-    refY: "5",
-    markerWidth: "7",
-    markerHeight: "7",
-    orient: "auto-start-reverse",
-  });
-  arrowLive.appendChild(el("path", { d: "M 0 0 L 10 5 L 0 10 z", fill: "#ff5eb0" }));
-  defs.appendChild(arrowLive);
-
-  // Idle magenta membrane sheen.
-  const sheen = el("radialGradient", {
-    id: "bubbleSheen",
-    cx: "0.28",
-    cy: "0.24",
-    r: "0.78",
-    gradientUnits: "objectBoundingBox",
-  });
-  sheen.appendChild(el("stop", { offset: "0%", "stop-color": "#ffffff", "stop-opacity": "0.72" }));
-  sheen.appendChild(el("stop", { offset: "20%", "stop-color": "#ffb0d8", "stop-opacity": "0.28" }));
-  sheen.appendChild(el("stop", { offset: "55%", "stop-color": "#4a1848", "stop-opacity": "0.06" }));
-  sheen.appendChild(el("stop", { offset: "100%", "stop-color": "#050208", "stop-opacity": "0" }));
-  defs.appendChild(sheen);
-
-  // Running coral bubble-core sheen (red Norfair tiles).
-  const sheenRun = el("radialGradient", {
-    id: "bubbleSheenRun",
-    cx: "0.3",
-    cy: "0.28",
-    r: "0.72",
-    gradientUnits: "objectBoundingBox",
-  });
-  sheenRun.appendChild(el("stop", { offset: "0%", "stop-color": "#ffffff", "stop-opacity": "0.8" }));
-  sheenRun.appendChild(el("stop", { offset: "22%", "stop-color": "#ffc4b8", "stop-opacity": "0.35" }));
-  sheenRun.appendChild(el("stop", { offset: "55%", "stop-color": "#e85a4f", "stop-opacity": "0.12" }));
-  sheenRun.appendChild(el("stop", { offset: "100%", "stop-color": "#2a0810", "stop-opacity": "0" }));
-  defs.appendChild(sheenRun);
-
-  const hot = el("radialGradient", {
-    id: "bubbleHot",
-    cx: "0.5",
-    cy: "0.5",
-    r: "0.5",
-    gradientUnits: "objectBoundingBox",
-  });
-  hot.appendChild(el("stop", { offset: "0%", "stop-color": "#ffffff", "stop-opacity": "0.92" }));
-  hot.appendChild(el("stop", { offset: "40%", "stop-color": "#ffe8f4", "stop-opacity": "0.4" }));
-  hot.appendChild(el("stop", { offset: "100%", "stop-color": "#ffffff", "stop-opacity": "0" }));
-  defs.appendChild(hot);
-
-  const rim = el("linearGradient", {
-    id: "bubbleRim",
-    x1: "0",
-    y1: "0",
-    x2: "0",
-    y2: "1",
-    gradientUnits: "objectBoundingBox",
-  });
-  rim.appendChild(el("stop", { offset: "0%", "stop-color": "#ffffff", "stop-opacity": "0" }));
-  rim.appendChild(el("stop", { offset: "70%", "stop-color": "#ffffff", "stop-opacity": "0" }));
-  rim.appendChild(el("stop", { offset: "100%", "stop-color": "#ff5eb0", "stop-opacity": "0.22" }));
-  defs.appendChild(rim);
-
-  // Muted purple ridged doors + magenta fuzzy platform tiles (Norfair).
-  const tile = el("pattern", {
-    id: "metroidTile",
-    width: 16,
-    height: 16,
-    patternUnits: "userSpaceOnUse",
-  });
-  tile.appendChild(el("rect", { width: "16", height: "16", fill: "#1a1230" }));
-  tile.appendChild(
-    el("rect", {
-      x: "0.5",
-      y: "0.5",
-      width: "15",
-      height: "15",
-      fill: "#4a3a8a",
-      stroke: "#7a68c8",
-      "stroke-width": "1",
-    }),
-  );
-  // Horizontal door ridges
-  for (const y of [4, 8, 12]) {
-    tile.appendChild(
-      el("line", {
-        x1: "1.5",
-        y1: String(y),
-        x2: "14.5",
-        y2: String(y),
-        stroke: "#a02040",
-        "stroke-opacity": "0.45",
-        "stroke-width": "0.9",
-      }),
-    );
-  }
-  // Soft magenta “fuzzy” tile center (muted platform motif)
-  tile.appendChild(
-    el("circle", {
-      cx: "8",
-      cy: "8",
-      r: "3.2",
-      fill: "#2a1030",
-      stroke: "#c04090",
-      "stroke-opacity": "0.4",
-      "stroke-width": "0.8",
-    }),
-  );
-  tile.appendChild(
-    el("ellipse", {
-      cx: "6.8",
-      cy: "6.6",
-      rx: "1.1",
-      ry: "0.75",
-      fill: "#ffffff",
-      opacity: "0.22",
-    }),
-  );
-  defs.appendChild(tile);
-}
-
-function appendBubbleSpecular(g, w, h, rx, { running, reveal, occupied = false }) {
-  const sheen = el("rect", {
-    x: 0,
-    y: 0,
-    width: w,
-    height: h,
-    rx,
-    ry: rx,
-    fill: running ? "url(#bubbleSheenRun)" : "url(#bubbleSheen)",
-    "fill-opacity": reveal ? "0.95" : occupied ? "0.85" : "1",
-    "pointer-events": "none",
-    class: "bubble-sheen",
-  });
-  g.appendChild(sheen);
-
-  const rim = el("rect", {
-    x: 0,
-    y: 0,
-    width: w,
-    height: h,
-    rx,
-    ry: rx,
-    fill: "url(#bubbleRim)",
-    "pointer-events": "none",
-    class: "bubble-rim",
-  });
-  g.appendChild(rim);
-
-  const glintR = Math.min(w, h);
-  // White crescent arc — hallmark of Norfair coral bubble tiles.
-  const crescent = el("path", {
-    d: crescentPath(w * 0.22, h * 0.2, Math.max(10, glintR * 0.2), Math.max(6, glintR * 0.12)),
-    fill: "none",
-    stroke: "#ffffff",
-    "stroke-width": Math.max(1.6, glintR * 0.025),
-    "stroke-linecap": "round",
-    "stroke-opacity": running ? "0.9" : "0.7",
-    "pointer-events": "none",
-    class: "bubble-crescent",
-  });
-  g.appendChild(crescent);
-
-  const hot = el("ellipse", {
-    cx: w * 0.24,
-    cy: h * 0.18,
-    rx: Math.max(7, glintR * 0.14),
-    ry: Math.max(4, glintR * 0.08),
-    fill: "url(#bubbleHot)",
-    "pointer-events": "none",
-    class: "bubble-hot",
-  });
-  g.appendChild(hot);
-
-  const hot2 = el("ellipse", {
-    cx: w * 0.36,
-    cy: h * 0.28,
-    rx: Math.max(2.8, glintR * 0.05),
-    ry: Math.max(1.8, glintR * 0.03),
-    fill: "#ffffff",
-    "fill-opacity": running ? "0.55" : "0.4",
-    "pointer-events": "none",
-    class: "bubble-hot-secondary",
-  });
-  g.appendChild(hot2);
-}
-
-function crescentPath(cx, cy, rx, ry) {
-  // Simple open arc in the upper-left quadrant.
-  const x1 = cx - rx * 0.15;
-  const y1 = cy + ry * 0.75;
-  const x2 = cx + rx * 0.85;
-  const y2 = cy - ry * 0.15;
-  return `M ${x1} ${y1} A ${rx} ${ry} 0 0 1 ${x2} ${y2}`;
-}
-
-function appendTileTexture(g, w, h, rx, { reveal }) {
-  const tex = el("rect", {
-    x: 0,
-    y: 0,
-    width: w,
-    height: h,
-    rx,
-    ry: rx,
-    fill: "url(#metroidTile)",
-    "fill-opacity": reveal ? "0.28" : "0.4",
-    "pointer-events": "none",
-    class: "tile-texture",
-  });
-  g.appendChild(tex);
 }
 
 function el(name, attrs = {}) {

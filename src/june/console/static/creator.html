@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>June · Agent creator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/console.css?v=skin-bt" />
+    <link rel="stylesheet" href="/static/creator.css?v=skin-bt" />
+  </head>
+  <body class="creator-page">
+    <header class="creator-header">
+      <a class="creator-brand" href="/">June</a>
+      <h1>Agent creator</h1>
+      <p class="creator-lede">
+        Authoring uses flowchart silhouettes (Unchartable-shaped). Live runs stay Bubble Trouble.
+        Skins below are baked static assets — swap the pack for an Unchartable bake later.
+      </p>
+    </header>
+
+    <main class="creator-grid">
+      <section class="creator-panel" aria-labelledby="flow-title">
+        <div class="panel-head">
+          <h2 id="flow-title">Recipe draft</h2>
+          <span class="panel-tag">flowchart</span>
+        </div>
+        <svg id="creator-flow" class="creator-canvas" role="img" aria-label="Sample agent recipe flowchart"></svg>
+        <ul class="creator-legend" id="flow-legend"></ul>
+      </section>
+
+      <section class="creator-panel" aria-labelledby="skin-title">
+        <div class="panel-head">
+          <h2 id="skin-title">Bubble Trouble skins</h2>
+          <span class="panel-tag">nine-slice</span>
+        </div>
+        <label class="tile-slider">
+          Door width
+          <input id="door-width" type="range" min="48" max="280" value="120" />
+          <output id="door-width-out">120</output>
+        </label>
+        <svg id="creator-skins" class="creator-canvas creator-canvas--skins" role="img" aria-label="Glyph skin gallery"></svg>
+        <p class="panel-note">
+          Soft glyphs stretch membrane overlays. Doors tile ridge pieces so longer chambers keep crisp Norfair ridges.
+        </p>
+      </section>
+    </main>
+
+    <script type="module" src="/static/creator.js?v=skin-bt"></script>
+  </body>
+</html>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="160" height="72" viewBox="0 0 160 72">
+  <use href="../flowchart-defs.svg#flow-subroutine"
+       xlink:href="../flowchart-defs.svg#flow-subroutine"
+       width="160" height="72"/>
+  <text x="80.0" y="41.0" text-anchor="middle"
+        fill="#f4e8ff" font-family="IBM Plex Sans, sans-serif" font-size="13">
+    nested recipe
+  </text>
+</svg>

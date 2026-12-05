@@ -76,7 +76,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 june = ["py.typed"]
-"june.console" = ["static/*"]
+"june.console" = ["static/**/*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
