@@ -167,6 +167,7 @@ class JunesparkProvider:
             body["temperature"] = temperature
         if max_tokens is not None:
             body["max_tokens"] = max_tokens
+        body = self._normalize_openai_body(body)
         resp = self._client.post(
             self._url("/chat/completions"),
             headers=self._headers(),
@@ -177,6 +178,30 @@ class JunesparkProvider:
         if not isinstance(payload, dict):
             raise ValueError("chat completions response must be an object")
         return payload
+
+    def _normalize_openai_body(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Apply cloud / gpt-6 request quirks (Luna temperature + token field).
+
+        Mirrors MechaHarness ``OpenAIRequestPolicy`` lightly so June's
+        OpenAI-compat client can talk to api.openai.com without MH required.
+        """
+        from urllib.parse import urlsplit
+
+        out = dict(body)
+        model = str(out.get("model") or "")
+        host = urlsplit(self.base_url or "").hostname or ""
+        cloud = host == "api.openai.com"
+        gpt6 = model.lower().startswith("gpt-6-")
+        luna = model.lower().startswith("gpt-6-luna")
+        if cloud or gpt6:
+            if "max_tokens" in out:
+                out["max_completion_tokens"] = out.pop("max_tokens")
+        if gpt6 and "temperature" in out:
+            # gpt-6-* currently only accepts the default temperature.
+            out.pop("temperature", None)
+        if luna and out.get("tools"):
+            out.setdefault("reasoning_effort", "none")
+        return out
 
     def extract_assistant(self, response: dict[str, Any]) -> dict[str, Any]:
         choices = response.get("choices") or []

@@ -1,19 +1,34 @@
-# Copy to config.yaml (or set JUNE_CONFIG) and adjust for your LAN.
-# Env overlays win: JUNESPARK_BASE_URL, JUNESPARK_API_KEY, JUNESPARK_MODEL, JUNE_* 
+# Optional non-secret prefs. Copy to config.yaml (gitignored) if useful.
+#
+# Secrets, LAN URLs, API keys, and model ids belong in ``.env/env.sh``:
+#   mkdir -p .env && cp .env.example .env/env.sh && chmod +x .env/env.sh
+#   source .env/env.sh
+#
+# Env overlays win: JUNESPARK_*, COMFY_*, OPENAI_*, JUNE_INFERENCE_BACKEND, JUNE_*.
+#
+# OpenAI roles are evaluated per generation by OPENAI_EVALUATOR_MODEL:
+#   casual / reason / advisory inside gpt-6, gpt-5.5, …
+# active_generation selects which map is used; promoting generations is a
+# later benchmark decision, not part of the evaluator prompt.
 
-junespark:
-  base_url: http://192.168.1.21:8000/v1
-  api_key: junespark
-  # model: optional; omit to pick from GET /v1/models
-  timeout: 120
+# inference_backend: junespark  # or openai (requires OPENAI_API_KEY)
 
-# ComfyUI media backend (Flux2 / Qwen Image). Env: COMFY_BASE_URL
-comfy:
-  base_url: http://192.168.1.21:8188
-  timeout: 600
-  poll_interval: 1.0
+# openai:
+#   evaluator_model: gpt-6-astra
+#   active_generation: gpt-6
+#   fallback_casual: gpt-6-luna
+#   fallback_reason: gpt-6-sol
+#   fallback_advisory: gpt-6-astra
 
-data_dir: .june-data
+# Leave junespark/comfy empty here; set them via .env/env.sh instead.
+# junespark:
+#   timeout: 120
+# comfy:
+#   timeout: 600
+#   poll_interval: 1.0
+
+# data_dir defaults to .env/data when unset (see JUNE_DATA_DIR in env.sh).
+# data_dir: .june-data
 
 console:
   host: 0.0.0.0

@@ -1,7 +1,9 @@
 """File-backed June settings bound through a prototyped pyiv Config.
 
-Loads ``config.yaml`` then overlays process env / ``.env``. Promote a generic
-file→Config helper into pyiv/pyiv-common only after this pattern stabilizes.
+Loads ``config.yaml`` then overlays process env. Operator secrets and LAN
+endpoints live in the gitignored ``.env/`` directory (source ``.env/env.sh``);
+``.env`` is not a dotenv file. Promote a generic file→Config helper into
+pyiv/pyiv-common only after this pattern stabilizes.
 
 ``JuneConfig`` registers pyiv ≥ 1.1 use-case injectables (``Environment``,
 time, files, log, ``HttpClient``) so hosts/tests can override via
@@ -11,7 +13,7 @@ time, files, log, ``HttpClient``) so hosts/tests can override via
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -25,12 +27,67 @@ from pyiv.time import Clock, DateTimeService, PythonDateTimeService, RealClock
 
 DEFAULT_CONFIG_NAMES = ("config.yaml", "june.yaml")
 
+# June-owned OpenAI role vocabulary (assignments come from catalog evaluation).
+ModelRole = Literal["casual", "reason", "advisory"]
+InferenceBackend = Literal["junespark", "openai"]
+
 
 class JunesparkSettings(BaseModel):
     base_url: str | None = None
     api_key: str = "junespark"
     model: str | None = None
     timeout: float = 120.0
+
+
+class OpenAISettings(BaseModel):
+    """Cloud OpenAI Chat Completions + evaluator seed / bootstrap fallbacks.
+
+    Live role assignments (casual / reason / advisory) are produced by asking
+    ``evaluator_model`` to rank the current OpenAI catalog and are persisted
+    under June's data dir. Fallbacks apply only before the first successful
+    evaluation or when the evaluator is unreachable.
+    """
+
+    api_key: str | None = None
+    base_url: str = "https://api.openai.com/v1"
+    timeout: float = 120.0
+    evaluator_model: str = "gpt-6-astra"
+    # Which generation's tier map is used at runtime. Cross-generation
+    # promotion is benchmark-driven later — not chosen by the evaluator.
+    active_generation: str = "gpt-6"
+    fallback_casual: str = "gpt-6-luna"
+    fallback_reason: str = "gpt-6-sol"
+    fallback_advisory: str = "gpt-6-astra"
+    # Optional pinned overrides (skip evaluator for that role when set).
+    casual: str | None = None
+    reason: str | None = None
+    advisory: str | None = None
+
+    @property
+    def configured(self) -> bool:
+        return bool((self.api_key or "").strip())
+
+    def fallback_for(self, role: ModelRole) -> str:
+        if role == "casual":
+            return self.casual or self.fallback_casual
+        if role == "reason":
+            return self.reason or self.fallback_reason
+        if role == "advisory":
+            return self.advisory or self.fallback_advisory
+        raise ValueError(f"unknown model role: {role!r}")
+
+    # Back-compat aliases used by earlier luna/sol/astra wiring.
+    @property
+    def luna(self) -> str:
+        return self.fallback_for("casual")
+
+    @property
+    def sol(self) -> str:
+        return self.fallback_for("reason")
+
+    @property
+    def astra(self) -> str:
+        return self.fallback_for("advisory")
 
 
 class ComfySettings(BaseModel):
@@ -56,26 +113,40 @@ class ChatSettings(BaseModel):
 
 
 class JuneSettings(BaseSettings):
-    """Runtime settings for June (yaml + JUNE_/JUNESPARK_ env overlay)."""
+    """Runtime settings for June (yaml + JUNE_/JUNESPARK_ env overlay).
+
+    Do not point ``env_file`` at ``.env``: that path is a secrets *directory*
+    (``env.sh``). Optional dotenv files may still be passed explicitly to
+    ``load_settings(env_file=...)`` for tests.
+    """
 
     model_config = SettingsConfigDict(
         env_prefix="JUNE_",
-        env_file=".env",
         env_nested_delimiter="__",
         extra="ignore",
     )
 
     data_dir: str | None = None
+    inference_backend: InferenceBackend = "junespark"
     junespark: JunesparkSettings = Field(default_factory=JunesparkSettings)
+    openai: OpenAISettings = Field(default_factory=OpenAISettings)
     comfy: ComfySettings = Field(default_factory=ComfySettings)
     console: ConsoleSettings = Field(default_factory=ConsoleSettings)
     chat: ChatSettings = Field(default_factory=ChatSettings)
+
+    def model_for(self, role: ModelRole) -> str:
+        """Resolve a June model role (fallback path; prefer role service)."""
+        if self.inference_backend == "openai":
+            return self.openai.fallback_for(role)
+        if role == "advisory":
+            return self.openai.fallback_for("advisory")
+        return self.junespark.model or self.openai.fallback_for(role)
 
     def require_junespark_base_url(self) -> str:
         url = (self.junespark.base_url or "").strip()
         if not url:
             raise ValueError(
-                "junespark.base_url is required (set in config.yaml or "
+                "junespark.base_url is required (source .env/env.sh or set "
                 "JUNESPARK_BASE_URL / JUNE_JUNESPARK__BASE_URL)"
             )
         return url.rstrip("/")
@@ -84,7 +155,7 @@ class JuneSettings(BaseSettings):
         url = (self.comfy.base_url or "").strip()
         if not url:
             raise ValueError(
-                "comfy.base_url is required (set in config.yaml or "
+                "comfy.base_url is required (source .env/env.sh or set "
                 "COMFY_BASE_URL / JUNE_COMFY__BASE_URL)"
             )
         return url.rstrip("/")
@@ -131,7 +202,7 @@ def resolve_config_path(
 
 
 def _alias_overlay_from_env(env: Environment) -> dict[str, Any]:
-    """Allow JUNESPARK_* / COMFY_* aliases without nesting."""
+    """Allow JUNESPARK_* / COMFY_* / OPENAI_* aliases without nesting."""
     alias_overlay: dict[str, Any] = {}
     if env.get("JUNESPARK_BASE_URL"):
         alias_overlay.setdefault("junespark", {})["base_url"] = env.get("JUNESPARK_BASE_URL")
@@ -141,17 +212,50 @@ def _alias_overlay_from_env(env: Environment) -> dict[str, Any]:
         alias_overlay.setdefault("junespark", {})["model"] = env.get("JUNESPARK_MODEL")
     if env.get("COMFY_BASE_URL"):
         alias_overlay.setdefault("comfy", {})["base_url"] = env.get("COMFY_BASE_URL")
+    if env.get("OPENAI_API_KEY"):
+        alias_overlay.setdefault("openai", {})["api_key"] = env.get("OPENAI_API_KEY")
+    if env.get("OPENAI_BASE_URL"):
+        alias_overlay.setdefault("openai", {})["base_url"] = env.get("OPENAI_BASE_URL")
+    if env.get("OPENAI_EVALUATOR_MODEL"):
+        alias_overlay.setdefault("openai", {})["evaluator_model"] = env.get(
+            "OPENAI_EVALUATOR_MODEL"
+        )
+    if env.get("OPENAI_ACTIVE_GENERATION") or env.get("JUNE_OPENAI__ACTIVE_GENERATION"):
+        alias_overlay.setdefault("openai", {})["active_generation"] = env.get(
+            "OPENAI_ACTIVE_GENERATION"
+        ) or env.get("JUNE_OPENAI__ACTIVE_GENERATION")
+    # Bootstrap fallbacks / optional pins (live picks come from catalog eval).
+    if env.get("OPENAI_CASUAL_MODEL") or env.get("OPENAI_LUNA_MODEL"):
+        alias_overlay.setdefault("openai", {})["fallback_casual"] = env.get(
+            "OPENAI_CASUAL_MODEL"
+        ) or env.get("OPENAI_LUNA_MODEL")
+    if env.get("OPENAI_REASON_MODEL") or env.get("OPENAI_SOL_MODEL"):
+        alias_overlay.setdefault("openai", {})["fallback_reason"] = env.get(
+            "OPENAI_REASON_MODEL"
+        ) or env.get("OPENAI_SOL_MODEL")
+    if env.get("OPENAI_ADVISORY_MODEL") or env.get("OPENAI_ASTRA_MODEL"):
+        alias_overlay.setdefault("openai", {})["fallback_advisory"] = env.get(
+            "OPENAI_ADVISORY_MODEL"
+        ) or env.get("OPENAI_ASTRA_MODEL")
+    backend = (env.get("JUNE_INFERENCE_BACKEND") or "").strip().lower()
+    if backend in {"junespark", "openai"}:
+        alias_overlay["inference_backend"] = backend
     return alias_overlay
 
 
 def load_settings(
     config_path: str | Path | None = None,
     *,
-    env_file: str | Path | None = ".env",
+    env_file: str | Path | None = None,
     env: Environment | None = None,
     filesystem: Filesystem | None = None,
 ) -> JuneSettings:
-    """Merge yaml config with env/.env (env wins via pydantic-settings)."""
+    """Merge yaml config with process env (env wins via pydantic-settings).
+
+    Secrets and LAN URLs belong in ``.env/env.sh`` (source into the shell).
+    ``env_file`` is an optional dotenv *file* for tests; never pass the
+    ``.env`` directory.
+    """
     environment = env or OsEnvironment()
     fs = filesystem or RealFilesystem()
     path = resolve_config_path(config_path, env=environment, filesystem=fs)

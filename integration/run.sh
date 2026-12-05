@@ -5,6 +5,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# Optional local secrets (gitignored). No-op when missing.
+if [[ -f "$ROOT/.env/env.sh" ]]; then
+  # shellcheck disable=SC1091
+  source "$ROOT/.env/env.sh"
+fi
+
 MODE="${1:-offline}" # offline | live | all
 
 # Host bind for container /artifacts (gitignored; inspect after the run).

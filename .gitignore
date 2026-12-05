@@ -11,10 +11,17 @@ dist/
 wheels/
 
 # Virtual environments
-.env
 .venv/
 venv/
 ENV/
+
+# Local operator secrets / env (see .env.example → .env/env.sh).
+# Normative: sensitive keys, LAN URLs, and machine-local knobs live here.
+.env/
+.env
+.env.*
+!.env.example
+.envrc
 
 # IDE / OS
 .vscode/

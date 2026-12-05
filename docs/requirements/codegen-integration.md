@@ -58,6 +58,8 @@ imports. Enforced in problem prompts, an AST check after extract /
 ./integration/run.sh offline
 
 # Live JuneSpark (heavy/reason model must be loaded on the endpoint)
+# Prefer ``source .env/env.sh`` for JUNESPARK_* / COMFY_* / OPENAI_API_KEY.
+source .env/env.sh
 JUNESPARK_BASE_URL=http://host.docker.internal:8000/v1 \
 JUNESPARK_MODEL=... \
   ./integration/run.sh live

@@ -11,6 +11,7 @@ from uuid import uuid4
 from june.advisor import AdvisorOrchestrator
 from june.channels import ChannelMessage, ChannelReply, ContentPart
 from june.chat import CHAT_TEMPLATE
+from june.config import JuneSettings
 from june.control import ControlGraph, WorkQueue
 from june.corrections import CorrectionStore
 from june.documents import DocumentStore
@@ -40,7 +41,6 @@ from june.templates import GraphTemplateSpec, SoftPoint, TemplateRegistry, Templ
 
 if TYPE_CHECKING:
     from june.chat import ChatGraphRunner
-    from june.config import JuneSettings
     from june.providers.junespark import JunesparkProvider
     from june.tools import ToolRegistry
 
@@ -70,7 +70,7 @@ class Orchestrator:
         self.policy_store = PolicyStore(store)
         self.policy = self.policy_store.active
         self.authority = self.policy_store.authority
-        self.advisor = AdvisorOrchestrator(store)
+        self.advisor = AdvisorOrchestrator(store, settings=settings or JuneSettings())
         self.dreaming = DreamingService(store)
         self.outcomes = OutcomeLedger(store)
         self.client = MechaHarnessClient()

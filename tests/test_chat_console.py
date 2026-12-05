@@ -35,6 +35,17 @@ def test_load_settings_yaml_and_env(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         "console:\n  port: 9001\n",
         encoding="utf-8",
     )
+    # Isolate from operator ``source .env/env.sh`` ambient aliases.
+    for key in (
+        "JUNESPARK_BASE_URL",
+        "JUNESPARK_API_KEY",
+        "JUNESPARK_MODEL",
+        "COMFY_BASE_URL",
+        "JUNE_JUNESPARK__BASE_URL",
+        "JUNE_JUNESPARK__API_KEY",
+        "JUNE_JUNESPARK__MODEL",
+    ):
+        monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("JUNESPARK_BASE_URL", "http://env.example/v1")
     settings = load_settings(cfg, env_file=tmp_path / "missing.env")
     assert settings.junespark.base_url == "http://env.example/v1"

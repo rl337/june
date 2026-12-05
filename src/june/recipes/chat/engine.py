@@ -51,6 +51,24 @@ class ChatEngine:
 
     def refine_input(self, state: ChatGraphState) -> None:
         preferred = state.message.model or self.provider.default_model
+        if self.settings.inference_backend == "openai":
+            from june.providers.openai_roles import (
+                advisory_model,
+                casual_model,
+            )
+
+            if not preferred:
+                preferred = casual_model(self.settings, provider=self.provider)
+            else:
+                adv = advisory_model(
+                    self.settings, provider=self.provider, ensure=False
+                )
+                if preferred == adv:
+                    # Advisory pick is reserved; fall back to casual for chat.
+                    state.notes.append(
+                        f"{adv} is advisory-only; using casual role for chat"
+                    )
+                    preferred = casual_model(self.settings, provider=self.provider)
         try:
             selected = self.provider.select_model(preferred)
             if selected is not None:

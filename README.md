@@ -50,16 +50,20 @@ pip install -e ".[dev]"
 # pip install -e ".[harness]"   # mechaharness>=0.5.0
 # Web graph console + chat:
 # pip install -e ".[harness,console]"
-cp config.example.yaml config.yaml   # set junespark.base_url
+mkdir -p .env && cp .env.example .env/env.sh && chmod +x .env/env.sh
+# edit .env/env.sh — JUNESPARK_BASE_URL, COMFY_BASE_URL, OPENAI_API_KEY, …
+source .env/env.sh
+cp config.example.yaml config.yaml   # optional non-secret prefs only
 june status
 june goal-create "First vertical slice" --criteria "runner writes goal/issue state"
 pytest
 ```
 
-Configuration is layered: `config.yaml` then `.env` / process env
-(`JUNESPARK_BASE_URL`, `JUNESPARK_API_KEY`, `JUNESPARK_MODEL`, `JUNE_*`).
-Point `--config` or `$JUNE_CONFIG` at a yaml file. File→`pyiv≥1.1` `Config` binding
-is June-prototyped for now.
+Configuration is layered: optional `config.yaml`, then process env from
+`source .env/env.sh` (`JUNESPARK_*`, `COMFY_*`, `OPENAI_API_KEY`, `JUNE_*`).
+The gitignored `.env/` directory holds secrets and LAN endpoints — it is not
+a dotenv file. Point `--config` or `$JUNE_CONFIG` at a yaml file for non-secret
+prefs. File→`pyiv≥1.1` `Config` binding is June-prototyped for now.
 
 ## Control graph entrypoint
 
@@ -127,11 +131,21 @@ JUNESPARK_MODEL=your-reason-model \
   ./integration/run.sh live
 ```
 
-Environment:
+Environment (prefer `source .env/env.sh`):
 
-- `JUNE_DATA_DIR` — durable JSON state (default in container: `/data`)
+- `JUNE_DATA_DIR` — durable JSON state (default: `.env/data`; container: `/data`)
 - `JUNE_CONSOLE_DEMO=1` — run a sample graph on startup
-- `JUNESPARK_BASE_URL` — OpenAI-compat base (e.g. `http://192.168.1.21:8000/v1`)
+- `JUNE_INFERENCE_BACKEND` — `junespark` (default) or `openai`
+- `JUNESPARK_BASE_URL` / `JUNESPARK_API_KEY` / `JUNESPARK_MODEL` — local OpenAI-compat
+- `COMFY_BASE_URL` — ComfyUI media backend
+- `OPENAI_API_KEY` — cloud OpenAI
+- `OPENAI_EVALUATOR_MODEL` — assigns casual/reason/advisory **per GPT
+  generation** when the catalog changes (default `gpt-6-astra`)
+- `OPENAI_ACTIVE_GENERATION` — which generation's tiers are used now
+  (default `gpt-6`; cross-generation moves wait on benchmarks)
+- Roles: `casual` (low-cost agentic), `reason` (normal problem solving),
+  `advisory` (deep guidance only). Bootstrap fallbacks:
+  `OPENAI_CASUAL_MODEL` / `OPENAI_REASON_MODEL` / `OPENAI_ADVISORY_MODEL`
 
 Task payloads may set `execute_graph: true` so the task runner drives a live
 `GraphExecutor` run (events stream to the console when using `june serve`).

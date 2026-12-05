@@ -86,6 +86,7 @@ fixture eval’s VL scorer to Gemma until a stricter VL is available.
 pytest -o addopts= -m 'integration and not junespark_live and not comfy_live and not vision_live' \
   tests/integration
 
+# Prefer ``source .env/env.sh`` for COMFY_* / JUNESPARK_* / model knobs.
 # Live oneshot Comfy (do not starve an interactive queue)
 COMFY_BASE_URL=http://192.168.1.21:8188 \
   pytest -o addopts= -m comfy_live tests/integration/test_imagegen_still_life.py
