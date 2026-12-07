@@ -40,7 +40,8 @@ def test_graph_uses_pack_tokens_for_labels_and_edges(page: Page) -> None:
         """() => {
           const label = document.querySelector('#canvas .graph-node .node-label');
           const edge = document.querySelector('#canvas .graph-edge');
-          return !!(label && edge && label.getAttribute('fill') && edge.getAttribute('stroke'));
+          const fill = label && getComputedStyle(label).fill;
+          return !!(label && edge && fill && fill !== 'none' && edge.getAttribute('stroke'));
         }""",
         timeout=10_000,
     )
@@ -52,18 +53,23 @@ def test_graph_uses_pack_tokens_for_labels_and_edges(page: Page) -> None:
           const marker = document.querySelector(
             live ? '#edgeArrowLive path' : '#edgeArrow path'
           );
+          const computed = label ? getComputedStyle(label).fill : null;
           return {
-            labelFill: label && label.getAttribute('fill'),
+            labelFillComputed: computed,
+            labelStyleFill: label && label.style.fill,
             edgeStroke: edge && edge.getAttribute('stroke'),
             markerFill: marker && marker.getAttribute('fill'),
             live,
           };
         }"""
     )
-    # Pack ink on light glyph bodies — must not be the dark-theme lavender --text.
-    assert paints["labelFill"]
-    assert paints["labelFill"].lower() != "#f3e8ff"
-    assert paints["labelFill"].startswith("#")
+    # Computed fill must be pack ink, not dark-theme lavender --text (#f3e8ff).
+    assert paints["labelStyleFill"]
+    assert paints["labelStyleFill"].lower() != "#f3e8ff"
+    assert paints["labelFillComputed"]
+    # getComputedStyle returns rgb(); reject the old --text lavender.
+    assert "243, 232, 255" not in paints["labelFillComputed"].replace(" ", "")
+    assert paints["labelFillComputed"] not in {"none", "rgba(0, 0, 0, 0)"}
     # Edge stroke matches host marker pack token (edge_idle / edge_live).
     assert paints["edgeStroke"]
     assert paints["markerFill"]

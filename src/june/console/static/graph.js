@@ -557,15 +557,16 @@ function drawNodeTree(layer, node, ctx) {
   }
 
   if (node.label && screenH >= LABEL_MIN_PX) {
+    const ink = ctx.skin ? labelInk(ctx.skin, frontier) : "#253048";
     const label = el("text", {
       x: node.w / 2,
       y: reveal ? 18 : node.h / 2 + 4,
       "text-anchor": "middle",
       class: "node-label",
-      // Pack ink (or surface on dark washes) — overrides dark-theme CSS fill.
-      fill: ctx.skin ? labelInk(ctx.skin, frontier) : "#253048",
       "font-size": reveal ? 12 : Math.min(14, Math.max(9, 12 / Math.sqrt(ctx.zoom))),
     });
+    // Inline style beats console.css .node-label / .is-selected fill rules.
+    label.style.fill = ink;
     label.textContent = truncate(node.label, reveal ? 28 : 18);
     g.appendChild(label);
   }

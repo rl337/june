@@ -447,10 +447,6 @@ a.scheme-mark--link {
   color: var(--muted);
 }
 
-.graph-node.is-selected .node-label {
-  fill: var(--accent);
-}
-
 .ws-status {
   font-size: 0.65rem;
   line-height: 1;
@@ -921,7 +917,7 @@ a.scheme-mark--link {
 
 .node-label {
   font-size: 11px;
-  fill: var(--text);
+  /* fill set inline from pack tokens (labelInk) so CSS cannot hide light glyphs */
   pointer-events: none;
 }
 
@@ -1278,10 +1274,6 @@ a.scheme-mark--link {
   max-height: 50vh;
   overflow: auto;
   margin-top: 0.5rem;
-}
-
-.node[data-running="1"] .node-label {
-  fill: var(--bubble-shine);
 }
 
 /* Chat pane (june.chat / junespark) */
