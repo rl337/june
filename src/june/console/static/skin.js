@@ -92,6 +92,48 @@ export async function ensureSkinDefs(svg) {
   return pack.manifest;
 }
 
+export function packTokens(manifest) {
+  const t = (manifest && manifest.tokens) || {};
+  return {
+    surface: t.surface || "#edf1f7",
+    ink: t.ink || "#253048",
+    accent: t.accent || "#4459b8",
+    selected: t.selected || "#5b8def",
+    edge_idle: t.edge_idle || "#8994aa",
+    edge_live: t.edge_live || "#4459b8",
+  };
+}
+
+/** Stroke colour for graph edges — same tokens as host edge markers. */
+export function edgeStroke(manifest, { live = false } = {}) {
+  const tokens = packTokens(manifest);
+  return live ? tokens.edge_live : tokens.edge_idle;
+}
+
+function relativeLuminance(hex) {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(String(hex || ""));
+  if (!m) return 1;
+  const n = parseInt(m[1], 16);
+  const channel = (v) => {
+    const s = (v / 255);
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  const r = channel((n >> 16) & 0xff);
+  const g = channel((n >> 8) & 0xff);
+  const b = channel(n & 0xff);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * Label colour that contrasts with the frontier body fill.
+ * Light washes → pack ink; dark washes → pack surface.
+ */
+export function labelInk(manifest, frontier) {
+  const tokens = packTokens(manifest);
+  const paint = frontierPaint(manifest, frontier);
+  return relativeLuminance(paint.fill) >= 0.45 ? tokens.ink : tokens.surface;
+}
+
 export function frontierPaint(manifest, frontier) {
   const table =
     (manifest.states && manifest.states.frontier) ||

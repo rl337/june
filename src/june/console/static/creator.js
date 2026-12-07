@@ -6,7 +6,9 @@ import {
   ensureFlowchartDefs,
   injectFlowchartDefsSync,
   injectSkinDefsSync,
+  labelInk,
   loadSkinPack,
+  packTokens,
 } from "./skin.js";
 import { loadPack } from "./svg-skin-pack/loader.js";
 
@@ -133,6 +135,7 @@ function drawSkins(svg, btPack, doorW) {
       y: softH + 16,
       "text-anchor": "middle",
       class: "skin-label",
+      fill: packTokens(manifest).ink,
       "font-size": 11,
     });
     t.textContent = item.label;
@@ -165,6 +168,7 @@ function drawSkins(svg, btPack, doorW) {
       y: doorH + 16,
       "text-anchor": "middle",
       class: "skin-label",
+      fill: labelInk(manifest, "idle"),
       "font-size": 11,
     });
     t.textContent = `${Math.round(w)}px door`;

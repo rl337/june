@@ -34,6 +34,43 @@ def test_graph_renders_seeded_nodes(page: Page) -> None:
     assert "minute" in ids
 
 
+def test_graph_uses_pack_tokens_for_labels_and_edges(page: Page) -> None:
+    """Labels/edges follow svg-skin-pack tokens (not retired BT pink/CSS --text)."""
+    page.wait_for_function(
+        """() => {
+          const label = document.querySelector('#canvas .graph-node .node-label');
+          const edge = document.querySelector('#canvas .graph-edge');
+          return !!(label && edge && label.getAttribute('fill') && edge.getAttribute('stroke'));
+        }""",
+        timeout=10_000,
+    )
+    paints = page.evaluate(
+        """() => {
+          const label = document.querySelector('#canvas .graph-node .node-label');
+          const edge = document.querySelector('#canvas .graph-edge');
+          const live = !!(edge && edge.classList.contains('is-live'));
+          const marker = document.querySelector(
+            live ? '#edgeArrowLive path' : '#edgeArrow path'
+          );
+          return {
+            labelFill: label && label.getAttribute('fill'),
+            edgeStroke: edge && edge.getAttribute('stroke'),
+            markerFill: marker && marker.getAttribute('fill'),
+            live,
+          };
+        }"""
+    )
+    # Pack ink on light glyph bodies — must not be the dark-theme lavender --text.
+    assert paints["labelFill"]
+    assert paints["labelFill"].lower() != "#f3e8ff"
+    assert paints["labelFill"].startswith("#")
+    # Edge stroke matches host marker pack token (edge_idle / edge_live).
+    assert paints["edgeStroke"]
+    assert paints["markerFill"]
+    assert paints["edgeStroke"].lower() == paints["markerFill"].lower()
+    assert paints["edgeStroke"].lower() not in {"#ff5eb0", "#6a4cb8", "#2ad49a"}
+
+
 def test_zoom_controls_update_level(page: Page) -> None:
     level = page.locator("#zoom-level")
     before = level.inner_text()
