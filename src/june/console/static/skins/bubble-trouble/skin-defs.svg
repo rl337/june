@@ -1,170 +1,69 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-     width="0" height="0" aria-hidden="true">
-  <defs id="bubble-trouble-defs">
-    <!-- Filters / markers kept here so graph.js stops owning glyph paint. -->
-    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="3.5" result="b"/>
-      <feColorMatrix in="b" type="matrix"
-        values="0 0 0 0 1  0 0 0 0 0.35  0 0 0 0 0.55  0 0 0 0.8 0" result="g"/>
-      <feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <filter id="glowOccupied" x="-40%" y="-40%" width="180%" height="180%">
-      <feGaussianBlur stdDeviation="2.2" result="b"/>
-      <feColorMatrix in="b" type="matrix"
-        values="0 0 0 0 1  0 0 0 0 0.45  0 0 0 0 0.7  0 0 0 0.45 0" result="g"/>
-      <feMerge><feMergeNode in="g"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <marker id="edgeArrow" viewBox="0 0 10 10" refX="9" refY="5"
-            markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6a4cb8"/>
-    </marker>
-    <marker id="edgeArrowLive" viewBox="0 0 10 10" refX="9" refY="5"
-            markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#ff5eb0"/>
-    </marker>
-
-    <radialGradient id="bubbleSheen" cx="0.28" cy="0.24" r="0.78"
-                    gradientUnits="objectBoundingBox">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.72"/>
-      <stop offset="20%" stop-color="#ffb0d8" stop-opacity="0.28"/>
-      <stop offset="55%" stop-color="#4a1848" stop-opacity="0.06"/>
-      <stop offset="100%" stop-color="#050208" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="bubbleSheenRun" cx="0.3" cy="0.28" r="0.72"
-                    gradientUnits="objectBoundingBox">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.8"/>
-      <stop offset="22%" stop-color="#ffc4b8" stop-opacity="0.35"/>
-      <stop offset="55%" stop-color="#e85a4f" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#2a0810" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="bubbleHot" cx="0.5" cy="0.5" r="0.5"
-                    gradientUnits="objectBoundingBox">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.92"/>
-      <stop offset="40%" stop-color="#ffe8f4" stop-opacity="0.4"/>
-      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="bubbleRim" x1="0" y1="0" x2="0" y2="1"
-                    gradientUnits="objectBoundingBox">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="70%" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="100%" stop-color="#ff5eb0" stop-opacity="0.22"/>
-    </linearGradient>
-
-    <pattern id="metroidTile" width="16" height="16" patternUnits="userSpaceOnUse">
-      <rect width="16" height="16" fill="#1a1230"/>
-      <rect x="0.5" y="0.5" width="15" height="15" fill="#4a3a8a"
-            stroke="#7a68c8" stroke-width="1"/>
-      <line x1="1.5" y1="4" x2="14.5" y2="4" stroke="#a02040"
-            stroke-opacity="0.45" stroke-width="0.9"/>
-      <line x1="1.5" y1="8" x2="14.5" y2="8" stroke="#a02040"
-            stroke-opacity="0.45" stroke-width="0.9"/>
-      <line x1="1.5" y1="12" x2="14.5" y2="12" stroke="#a02040"
-            stroke-opacity="0.45" stroke-width="0.9"/>
-      <circle cx="8" cy="8" r="3.2" fill="#2a1030" stroke="#c04090"
-              stroke-opacity="0.4" stroke-width="0.8"/>
-      <ellipse cx="6.8" cy="6.6" rx="1.1" ry="0.75" fill="#ffffff" opacity="0.22"/>
-    </pattern>
-
-    <!-- Soft overlay symbols: stretch with objectBoundingBox paints. -->
-    <symbol id="soft-sheen" viewBox="0 0 100 60" preserveAspectRatio="none">
-      <rect width="100" height="60" rx="18" ry="18" fill="url(#bubbleSheen)"/>
-    </symbol>
-    <symbol id="soft-sheen-run" viewBox="0 0 100 60" preserveAspectRatio="none">
-      <rect width="100" height="60" rx="18" ry="18" fill="url(#bubbleSheenRun)"/>
-    </symbol>
-    <symbol id="soft-rim" viewBox="0 0 100 60" preserveAspectRatio="none">
-      <rect width="100" height="60" rx="18" ry="18" fill="url(#bubbleRim)"/>
-    </symbol>
-    <symbol id="soft-glints" viewBox="0 0 100 60" preserveAspectRatio="none">
-      <path d="M 20 28 A 18 12 0 0 1 42 14" fill="none" stroke="#ffffff"
-            stroke-width="2.2" stroke-linecap="round" stroke-opacity="0.75"/>
-      <ellipse cx="24" cy="14" rx="12" ry="7" fill="url(#bubbleHot)"/>
-      <ellipse cx="36" cy="20" rx="4" ry="2.4" fill="#ffffff" fill-opacity="0.42"/>
-    </symbol>
-    <symbol id="hard-tile-fill" viewBox="0 0 100 60" preserveAspectRatio="none">
-      <rect width="100" height="60" rx="4" ry="4" fill="url(#metroidTile)"/>
-    </symbol>
-
-    <!-- Nine-slice door pieces (canonical corner=8, edge=16). -->
-    <symbol id="door-nw" viewBox="0 0 8 8" preserveAspectRatio="none">
-      <g transform="translate(0 0) scale(1 1)">
-        <rect width="8" height="8" fill="#1a1230"/>
-        <rect x="0.5" y="0.5" width="7" height="7" fill="#4a3a8a"
-              stroke="#7a68c8" stroke-width="0.8"/>
-        <line x1="1" y1="2.8" x2="7" y2="2.8"
-              stroke="#a02040" stroke-opacity="0.5" stroke-width="0.7"/>
-        <line x1="1" y1="5.2" x2="7" y2="5.2"
-              stroke="#a02040" stroke-opacity="0.5" stroke-width="0.7"/>
-        <circle cx="3.6" cy="4.0" r="1.44" fill="#2a1030"
-                stroke="#c04090" stroke-opacity="0.35" stroke-width="0.5"/>
-      </g>
-    </symbol>
-<symbol id="door-ne" viewBox="0 0 8 8" preserveAspectRatio="none">
-      <g transform="translate(8 0) scale(-1 1)">
-        <rect width="8" height="8" fill="#1a1230"/>
-        <rect x="0.5" y="0.5" width="7" height="7" fill="#4a3a8a"
-              stroke="#7a68c8" stroke-width="0.8"/>
-        <line x1="1" y1="2.8" x2="7" y2="2.8"
-              stroke="#a02040" stroke-opacity="0.5" stroke-width="0.7"/>
-        <line x1="1" y1="5.2" x2="7" y2="5.2"
-              stroke="#a02040" stroke-opacity="0.5" stroke-width="0.7"/>
-        <circle cx="3.6" cy="4.0" r="1.44" fill="#2a1030"
-                stroke="#c04090" stroke-opacity="0.35" stroke-width="0.5"/>
-      </g>
-    </symbol>
-<symbol id="door-sw" viewBox="0 0 8 8" preserveAspectRatio="none">
-      <g transform="translate(0 8) scale(1 -1)">
-        <rect width="8" height="8" fill="#1a1230"/>
-        <rect x="0.5" y="0.5" width="7" height="7" fill="#4a3a8a"
-              stroke="#7a68c8" stroke-width="0.8"/>
-        <line x1="1" y1="2.8" x2="7" y2="2.8"
-              stroke="#a02040" stroke-opacity="0.5" stroke-width="0.7"/>
-        <line x1="1" y1="5.2" x2="7" y2="5.2"
-              stroke="#a02040" stroke-opacity="0.5" stroke-width="0.7"/>
-        <circle cx="3.6" cy="4.0" r="1.44" fill="#2a1030"
-                stroke="#c04090" stroke-opacity="0.35" stroke-width="0.5"/>
-      </g>
-    </symbol>
-<symbol id="door-se" viewBox="0 0 8 8" preserveAspectRatio="none">
-      <g transform="translate(8 8) scale(-1 -1)">
-        <rect width="8" height="8" fill="#1a1230"/>
-        <rect x="0.5" y="0.5" width="7" height="7" fill="#4a3a8a"
-              stroke="#7a68c8" stroke-width="0.8"/>
-        <line x1="1" y1="2.8" x2="7" y2="2.8"
-              stroke="#a02040" stroke-opacity="0.5" stroke-width="0.7"/>
-        <line x1="1" y1="5.2" x2="7" y2="5.2"
-              stroke="#a02040" stroke-opacity="0.5" stroke-width="0.7"/>
-        <circle cx="3.6" cy="4.0" r="1.44" fill="#2a1030"
-                stroke="#c04090" stroke-opacity="0.35" stroke-width="0.5"/>
-      </g>
-    </symbol>
-<symbol id="door-n" viewBox="0 0 16 8" preserveAspectRatio="none">
-      <rect width="16" height="8" fill="#1a1230"/>
-      <rect x="0.4" y="0.4" width="15.2" height="7.2" fill="#4a3a8a"
-            stroke="#7a68c8" stroke-width="0.7"/>
-      <line x1="1" y1="3.2" x2="15" y2="3.2"
-            stroke="#a02040" stroke-opacity="0.5" stroke-width="0.7"/>
-      <line x1="1" y1="5.6" x2="15" y2="5.6"
-            stroke="#a02040" stroke-opacity="0.5" stroke-width="0.7"/>
-    </symbol>
-    <symbol id="door-s" viewBox="0 0 16 8" preserveAspectRatio="none">
-      <use href="#door-n" width="16" height="8"/>
-    </symbol>
-<symbol id="door-w" viewBox="0 0 8 16" preserveAspectRatio="none">
-      <rect width="8" height="16" fill="#1a1230"/>
-      <rect x="0.4" y="0.4" width="7.2" height="15.2" fill="#4a3a8a"
-            stroke="#7a68c8" stroke-width="0.7"/>
-      <line x1="1" y1="5.28" x2="7" y2="5.28"
-            stroke="#a02040" stroke-opacity="0.45" stroke-width="0.7"/>
-      <line x1="1" y1="10.56" x2="7" y2="10.56"
-            stroke="#a02040" stroke-opacity="0.45" stroke-width="0.7"/>
-    </symbol>
-    <symbol id="door-e" viewBox="0 0 8 16" preserveAspectRatio="none">
-      <use href="#door-w" width="8" height="16"/>
-    </symbol>
-<symbol id="door-c" viewBox="0 0 16 16" preserveAspectRatio="none">
-      <rect width="16" height="16" fill="url(#metroidTile)"/>
-    </symbol>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" data-ink="#253048">
+  <defs>
+  <symbol id="chrome-window-nw" viewBox="0 0 10 10" preserveAspectRatio="none">
+    <path d="M 10 0 H 10 V 10 H 0 V 10 Q 0 0 10 0 Z" fill="#edf1f7"/>
+    <path d="M 0 10 V 10 Q 0 0 10 0 H 10" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-ne" viewBox="0 0 10 10" preserveAspectRatio="none">
+    <path d="M 0 0 H 0 Q 10 0 10 10 V 10 H 0 Z" fill="#edf1f7"/>
+    <path d="M 0 0 H 0 Q 10 0 10 10 V 10" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-sw" viewBox="0 0 10 10" preserveAspectRatio="none">
+    <path d="M 0 0 H 10 V 10 H 10 Q 0 10 0 0 Z" fill="#edf1f7"/>
+    <path d="M 10 10 H 10 Q 0 10 0 0 V 0" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-se" viewBox="0 0 10 10" preserveAspectRatio="none">
+    <path d="M 0 0 H 10 V 0 Q 10 10 0 10 H 0 Z" fill="#edf1f7"/>
+    <path d="M 10 0 V 0 Q 10 10 0 10 H 0" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-n" viewBox="0 0 16 10" preserveAspectRatio="none">
+    <rect x="0" y="0" width="16" height="10" fill="#edf1f7"/>
+    <path d="M 0 0 H 16" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-s" viewBox="0 0 16 10" preserveAspectRatio="none">
+    <rect x="0" y="0" width="16" height="10" fill="#edf1f7"/>
+    <path d="M 0 10 H 16" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-w" viewBox="0 0 10 16" preserveAspectRatio="none">
+    <rect x="0" y="0" width="10" height="16" fill="#edf1f7"/>
+    <path d="M 0 0 V 16" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-e" viewBox="0 0 10 16" preserveAspectRatio="none">
+    <rect x="0" y="0" width="10" height="16" fill="#edf1f7"/>
+    <path d="M 10 0 V 16" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-c" viewBox="0 0 16 16" preserveAspectRatio="none">
+    <rect x="0" y="0" width="16" height="16" fill="#edf1f7"/>
+  </symbol>
+  <symbol id="chrome-window" viewBox="0 0 320 200" preserveAspectRatio="none">
+    <rect x="0" y="0" width="320" height="200" rx="10" fill="#edf1f7" stroke="#8994aa" stroke-width="1"/>
+    <rect x="1" y="1" width="318" height="44" rx="9" fill="#dce3ef"/>
+    <circle cx="298" cy="22.0" r="5" fill="#8994aa"/>
+  </symbol>
+  <symbol id="chrome-button" viewBox="0 0 120 32" preserveAspectRatio="none">
+    <rect x="0" y="0" width="120" height="32" rx="6" fill="#4459b8"/>
+  </symbol>
+  <symbol id="glyph-chamber" viewBox="0 0 64 64">
+    <rect x="6" y="10" width="52" height="44" rx="8" fill="#edf1f7" stroke="#8994aa" stroke-width="2"/>
+    <rect x="18" y="22" width="28" height="20" rx="4" fill="#4459b8" opacity="0.35"/>
+  </symbol>
+  <symbol id="glyph-door" viewBox="0 0 64 64">
+    <rect x="18" y="8" width="28" height="48" rx="4" fill="#edf1f7" stroke="#8994aa" stroke-width="2"/>
+    <circle cx="38" cy="34" r="3" fill="#4459b8"/>
+  </symbol>
+  <symbol id="glyph-dive" viewBox="0 0 64 64">
+    <path d="M32 8 L52 48 L12 48 Z" fill="#edf1f7" stroke="#8994aa" stroke-width="2"/>
+  </symbol>
+  <symbol id="glyph-bead" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="16" fill="#4459b8" stroke="#8994aa" stroke-width="2"/>
+  </symbol>
+  <symbol id="glyph-plaque" viewBox="0 0 64 64">
+    <rect x="8" y="20" width="48" height="24" rx="3" fill="#edf1f7" stroke="#8994aa" stroke-width="2"/>
+  </symbol>
+  <symbol id="glyph-badge" viewBox="0 0 64 64">
+    <circle cx="32" cy="32" r="18" fill="#edf1f7" stroke="#4459b8" stroke-width="3"/>
+    <circle cx="32" cy="32" r="6" fill="#4459b8"/>
+  </symbol>
   </defs>
 </svg>

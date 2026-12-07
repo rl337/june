@@ -1,14 +1,14 @@
-/** Agent creator preview — flowchart authoring + BT skin / nine-slice demo. */
+/** Agent creator preview — flowchart + glyph packs via Unchartable Loader JS. */
 
 import {
   appendFlowShape,
   appendSkinnedGlyph,
   ensureFlowchartDefs,
-  ensureSkinDefs,
   injectFlowchartDefsSync,
   injectSkinDefsSync,
-  loadSkinManifest,
+  loadSkinPack,
 } from "./skin.js";
+import { loadPack } from "./svg-skin-pack/loader.js";
 
 const SAMPLE_FLOW = [
   { id: "start", shape: "terminator", label: "wake", x: 40, y: 40, w: 120, h: 48 },
@@ -34,7 +34,7 @@ const GLYPH_ROW = [
   { glyph: "bead", frontier: "occupied", label: "bead" },
   { glyph: "plaque", frontier: "recent", label: "plaque" },
   { glyph: "badge", frontier: "idle", label: "badge" },
-  { glyph: "door", frontier: "idle", label: "door (tiled)" },
+  { glyph: "door", frontier: "idle", label: "door" },
 ];
 
 function el(name, attrs = {}) {
@@ -51,15 +51,16 @@ function centerOf(n) {
   return { x: n.x + n.w / 2, y: n.y + n.h / 2 };
 }
 
-function drawFlow(svg) {
+function drawFlow(svg, btPack, flowPack) {
   while (svg.firstChild) svg.removeChild(svg.firstChild);
-  injectSkinDefsSync(svg);
-  injectFlowchartDefsSync(svg);
+  injectSkinDefsSync(svg, btPack);
+  injectFlowchartDefsSync(svg, flowPack);
 
   svg.setAttribute("viewBox", "0 0 760 260");
   const root = el("g", { class: "flow-root" });
   svg.appendChild(root);
 
+  const tokens = flowPack.manifest.tokens || {};
   const byId = Object.fromEntries(SAMPLE_FLOW.map((n) => [n.id, n]));
   for (const [a, b, label] of SAMPLE_EDGES) {
     const from = byId[a];
@@ -70,7 +71,7 @@ function drawFlow(svg) {
     const path = el("path", {
       d: `M ${p1.x} ${p1.y} C ${midX} ${p1.y}, ${midX} ${p2.y}, ${p2.x} ${p2.y}`,
       fill: "none",
-      stroke: "#6a4cb8",
+      stroke: tokens.edge_idle || "#8994aa",
       "stroke-width": 1.6,
       "marker-end": "url(#edgeArrow)",
     });
@@ -82,7 +83,7 @@ function drawFlow(svg) {
         class: "flow-label",
         "font-size": 11,
         "text-anchor": "middle",
-        fill: "#ff8ec8",
+        fill: tokens.accent || "#4459b8",
       });
       t.textContent = label;
       root.appendChild(t);
@@ -90,16 +91,26 @@ function drawFlow(svg) {
   }
 
   for (const n of SAMPLE_FLOW) {
-    appendFlowShape(root, n.shape, n.x, n.y, n.w, n.h, n.label);
+    appendFlowShape(
+      root,
+      n.shape,
+      n.x,
+      n.y,
+      n.w,
+      n.h,
+      n.label,
+      flowPack.manifest,
+    );
   }
 }
 
-function drawSkins(svg, manifest, doorW) {
+function drawSkins(svg, btPack, doorW) {
   while (svg.firstChild) svg.removeChild(svg.firstChild);
-  injectSkinDefsSync(svg);
+  injectSkinDefsSync(svg, btPack);
   svg.setAttribute("viewBox", "0 0 420 280");
   const root = el("g", { class: "skin-root" });
   svg.appendChild(root);
+  const manifest = btPack.manifest;
 
   let x = 16;
   let y = 24;
@@ -134,7 +145,6 @@ function drawSkins(svg, manifest, doorW) {
     }
   }
 
-  // Variable-length door row — demonstrates nine-slice tiling.
   const doorY = 160;
   const doorH = 56;
   const widths = [64, doorW, Math.min(260, doorW + 80)];
@@ -179,15 +189,15 @@ async function main() {
     "<li>subroutine — nested MH tiles</li>",
   ].join("");
 
-  const manifest = await loadSkinManifest();
-  await ensureSkinDefs(skinSvg);
+  const btPack = await loadSkinPack();
+  const flowPack = await loadPack("/static/skins/flowchart-basic/");
   await ensureFlowchartDefs(flowSvg);
 
-  drawFlow(flowSvg);
+  drawFlow(flowSvg, btPack, flowPack);
   const redrawSkins = () => {
     const doorW = Number(slider.value);
     out.textContent = String(doorW);
-    drawSkins(skinSvg, manifest, doorW);
+    drawSkins(skinSvg, btPack, doorW);
   };
   slider.addEventListener("input", redrawSkins);
   redrawSkins();
@@ -197,6 +207,6 @@ main().catch((err) => {
   console.error(err);
   document.body.insertAdjacentHTML(
     "beforeend",
-    `<p style="color:#ff8ec8;padding:1rem">Skin load failed: ${String(err)}</p>`,
+    `<p style="color:#ff8ec8;padding:1rem">Skin pack load refused: ${String(err)}</p>`,
   );
 });

@@ -11,7 +11,7 @@ pytestmark = pytest.mark.ui
 def test_shell_loads_bubble_trouble_scheme(page: Page) -> None:
     root = page.locator("#june-console")
     expect(root).to_have_attribute("data-ui-scheme", "bubble-trouble")
-    expect(page.locator(".scheme-mark")).to_contain_text("Bubble Trouble")
+    expect(page.locator(".scheme-mark").first).to_contain_text("Bubble Trouble")
     expect(page.locator('[data-view="graph"].is-open')).to_be_visible()
     expect(page.locator('[data-view="activity"].is-open')).to_be_visible()
     expect(page.locator('[data-view="chat"].is-open')).to_be_visible()

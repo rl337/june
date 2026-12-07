@@ -1,6 +1,6 @@
 /** Continuous zoom/pan graph viewport with content-sized nested nodes. */
 
-import { appendSkinnedGlyph, ensureSkinDefs, injectSkinDefsSync } from "./skin.js";
+import { appendSkinnedGlyph, injectSkinDefsSync, loadSkinPack } from "./skin.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const MIN_ZOOM = 0.15;
@@ -25,24 +25,28 @@ export class GraphViewport {
     this._raf = null;
     this._index = new Map();
     this._skin = null;
+    this._skinPack = null;
     this._skinLoading = null;
     this._bindInput();
     this._ensureSkin();
   }
 
   _ensureSkin() {
-    if (this._skin) return Promise.resolve(this._skin);
+    if (this._skinPack) return Promise.resolve(this._skinPack);
     if (this._skinLoading) return this._skinLoading;
-    this._skinLoading = ensureSkinDefs(this.svg)
-      .then((manifest) => {
-        this._skin = manifest;
+    this._skinLoading = loadSkinPack()
+      .then(async (pack) => {
+        this._skinPack = pack;
+        this._skin = pack.manifest;
+        injectSkinDefsSync(this.svg, pack);
         this._skinLoading = null;
         this.render();
-        return manifest;
+        return pack;
       })
       .catch((err) => {
         this._skinLoading = null;
-        console.warn("Bubble Trouble skin load failed; glyphs may be plain", err);
+        // Fail-fast for packs: do not pretend a bad/missing pack is usable.
+        console.error("SVG Skin Pack load refused; glyphs unavailable", err);
         return null;
       });
     return this._skinLoading;
@@ -244,8 +248,8 @@ export class GraphViewport {
     const vb = this._viewBox();
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
 
-    // Skin defs come from baked assets (skin-defs.svg). Sync reinject after clear.
-    if (this._skin) injectSkinDefsSync(svg);
+    // Pack defs via Unchartable Loader JS. Sync reinject after clear.
+    if (this._skinPack) injectSkinDefsSync(svg, this._skinPack);
     else this._ensureSkin();
 
     const root = el("g", { class: "world-root" });

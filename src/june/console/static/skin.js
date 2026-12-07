@@ -1,136 +1,110 @@
-/** Bubble Trouble skin compositor — loads baked assets, tiles variable lengths.
+/** June console skin host — Unchartable SVG Skin Pack v1 Loader JS only.
  *
- * Asset contract lives under /static/skins/bubble-trouble/ (manifest + defs).
- * A future Unchartable bake can replace those files without changing this API.
+ * Packs live under /static/skins/<id>/ (schema svg-skin-pack/v1).
+ * Loader: /static/svg-skin-pack/loader.js (vendored from Unchartable).
+ * Normative SoT: Unchartable docs/requirements/svg-skin-pack.md (SKIN-*).
  */
 
-const NS = "http://www.w3.org/2000/svg";
-const SKIN_BASE = "/static/skins/bubble-trouble";
+import {
+  SkinPackError,
+  ensureDefs,
+  loadPack,
+  planNineSlice,
+} from "./svg-skin-pack/loader.js";
 
-let _manifestPromise = null;
-let _defsCache = null;
+const NS = "http://www.w3.org/2000/svg";
+const BT_BASE = "/static/skins/bubble-trouble";
+const FLOW_BASE = "/static/skins/flowchart-basic";
+
+let _btPackPromise = null;
+let _flowPackPromise = null;
+
+export { SkinPackError, planNineSlice };
 
 export function skinBase() {
-  return SKIN_BASE;
+  return BT_BASE;
 }
 
-export function loadSkinManifest() {
-  if (!_manifestPromise) {
-    _manifestPromise = fetch(`${SKIN_BASE}/manifest.json`)
-      .then((r) => {
-        if (!r.ok) throw new Error(`skin manifest ${r.status}`);
-        return r.json();
-      })
-      .catch((err) => {
-        _manifestPromise = null;
-        throw err;
-      });
+export function flowchartSkinBase() {
+  return FLOW_BASE;
+}
+
+function loadBubbleTroublePack() {
+  if (!_btPackPromise) {
+    _btPackPromise = loadPack(BT_BASE).catch((err) => {
+      _btPackPromise = null;
+      throw err;
+    });
   }
-  return _manifestPromise;
+  return _btPackPromise;
 }
 
-async function loadDefsDocument() {
-  if (_defsCache) return _defsCache;
-  const manifest = await loadSkinManifest();
-  const href = `${SKIN_BASE}/${manifest.defs_href || "skin-defs.svg"}`;
-  const res = await fetch(href);
-  if (!res.ok) throw new Error(`skin defs ${res.status}`);
-  const text = await res.text();
-  const parsed = new DOMParser().parseFromString(text, "image/svg+xml");
-  const srcDefs = parsed.querySelector("defs");
-  if (!srcDefs) throw new Error("skin-defs.svg missing <defs>");
-  _defsCache = { manifest, srcDefs };
-  return _defsCache;
-}
-
-/** Sync inject when defs are already cached (used every GraphViewport.render). */
-export function injectSkinDefsSync(svg) {
-  if (!svg || !_defsCache) return false;
-  if (svg.querySelector("defs#bubble-trouble-runtime")) return true;
-  const dest = document.createElementNS(NS, "defs");
-  dest.setAttribute("id", "bubble-trouble-runtime");
-  for (const child of [..._defsCache.srcDefs.childNodes]) {
-    dest.appendChild(document.importNode(child, true));
+function loadFlowchartPack() {
+  if (!_flowPackPromise) {
+    _flowPackPromise = loadPack(FLOW_BASE).catch((err) => {
+      _flowPackPromise = null;
+      throw err;
+    });
   }
-  svg.insertBefore(dest, svg.firstChild);
+  return _flowPackPromise;
+}
+
+/** @deprecated use loadBubbleTroublePack; kept for creator/graph call sites */
+export async function loadSkinManifest() {
+  const pack = await loadBubbleTroublePack();
+  return pack.manifest;
+}
+
+export async function loadSkinPack() {
+  return loadBubbleTroublePack();
+}
+
+function injectHostEdgeMarkers(svg, tokens) {
+  if (!svg || svg.querySelector("defs#june-host-edge-markers")) return;
+  const idle = (tokens && tokens.edge_idle) || "#8994aa";
+  const live = (tokens && tokens.edge_live) || "#4459b8";
+  const defs = document.createElementNS(NS, "defs");
+  defs.setAttribute("id", "june-host-edge-markers");
+  defs.innerHTML = `
+    <marker id="edgeArrow" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="${idle}"/>
+    </marker>
+    <marker id="edgeArrowLive" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="${live}"/>
+    </marker>
+  `;
+  svg.insertBefore(defs, svg.firstChild);
+}
+
+/** Sync reinject after GraphViewport clears the SVG. */
+export function injectSkinDefsSync(svg, pack) {
+  if (!svg || !pack) return false;
+  ensureDefs(svg, pack);
+  injectHostEdgeMarkers(svg, pack.manifest.tokens);
   return true;
 }
 
-/** Inject baked defs (gradients, patterns, filters, nine-slice symbols) into svg. */
 export async function ensureSkinDefs(svg) {
-  if (!svg) return loadSkinManifest();
-  if (svg.querySelector("defs#bubble-trouble-runtime")) {
-    return loadSkinManifest();
-  }
-  const { manifest } = await loadDefsDocument();
-  injectSkinDefsSync(svg);
-  return manifest;
+  const pack = await loadBubbleTroublePack();
+  if (svg) injectSkinDefsSync(svg, pack);
+  return pack.manifest;
 }
 
-export function glyphRadius(manifest, glyph, height) {
-  const spec = (manifest.glyphs && manifest.glyphs[glyph]) || { soft: true, rx_ratio: 0.28, rx_min: 14, rx_max: 26 };
-  if (spec.rx_min === spec.rx_max && (!spec.rx_ratio || spec.rx_ratio === 0)) {
-    return spec.rx_min;
-  }
-  return Math.min(spec.rx_max, Math.max(spec.rx_min, height * spec.rx_ratio));
-}
-
-export function frontierPaint(manifest, frontier, soft) {
-  const key = frontier && manifest.frontiers[frontier] ? frontier : "idle";
-  const p = manifest.frontiers[key];
+export function frontierPaint(manifest, frontier) {
+  const table =
+    (manifest.states && manifest.states.frontier) ||
+    (manifest.frontiers) ||
+    {};
+  const key = frontier && table[frontier] ? frontier : "idle";
+  const p = table[key] || { fill: "#edf1f7", stroke: "#8994aa" };
   return {
-    fill: soft ? p.soft_fill : p.hard_fill,
-    opacity: soft ? p.soft_opacity : p.hard_opacity,
-    revealOpacity: p.reveal_opacity,
-    strokeSoft: p.stroke_soft,
-    strokeHard: p.stroke_hard,
+    fill: p.fill || p.soft_fill || "#edf1f7",
+    stroke: p.stroke || p.stroke_soft || "#8994aa",
+    opacity: typeof p.opacity === "number" ? p.opacity : 0.92,
+    revealOpacity: typeof p.reveal_opacity === "number" ? p.reveal_opacity : 0.35,
   };
-}
-
-/**
- * Plan nine-slice placements (mirrors june.console.skins.tiling.plan_nine_slice).
- */
-export function planNineSlice(width, height, slice) {
-  const c = slice.corner;
-  const e = slice.edge;
-  if (width <= 0 || height <= 0) return [];
-  if (width < 2 * c || height < 2 * c) {
-    return [{ symbol: "c", x: 0, y: 0, w: width, h: height }];
-  }
-  const innerW = width - 2 * c;
-  const innerH = height - 2 * c;
-  const pieces = [
-    { symbol: "nw", x: 0, y: 0, w: c, h: c },
-    { symbol: "ne", x: width - c, y: 0, w: c, h: c },
-    { symbol: "sw", x: 0, y: height - c, w: c, h: c },
-    { symbol: "se", x: width - c, y: height - c, w: c, h: c },
-  ];
-  const nCols = Math.max(1, Math.ceil(innerW / e));
-  const colW = innerW / nCols;
-  for (let i = 0; i < nCols; i++) {
-    const x = c + i * colW;
-    pieces.push({ symbol: "n", x, y: 0, w: colW, h: c });
-    pieces.push({ symbol: "s", x, y: height - c, w: colW, h: c });
-  }
-  const nRows = Math.max(1, Math.ceil(innerH / e));
-  const rowH = innerH / nRows;
-  for (let j = 0; j < nRows; j++) {
-    const y = c + j * rowH;
-    pieces.push({ symbol: "w", x: 0, y, w: c, h: rowH });
-    pieces.push({ symbol: "e", x: width - c, y, w: c, h: rowH });
-  }
-  for (let j = 0; j < nRows; j++) {
-    for (let i = 0; i < nCols; i++) {
-      pieces.push({
-        symbol: "c",
-        x: c + i * colW,
-        y: c + j * rowH,
-        w: colW,
-        h: rowH,
-      });
-    }
-  }
-  return pieces;
 }
 
 function el(name, attrs = {}) {
@@ -151,7 +125,33 @@ function appendUse(parent, href, attrs) {
   return use;
 }
 
-/** Paint body + overlays from baked skin (no inline glyph geometry). */
+function paintSymbol(parent, entry, w, h) {
+  if (entry.fit === "nine_slice" && entry.nine_slice) {
+    const { corner, edge, symbol_prefix: prefix = entry.symbol } = entry.nine_slice;
+    const wrap = el("g", { class: "skin-nine-slice", "pointer-events": "none" });
+    for (const piece of planNineSlice(w, h, corner, edge)) {
+      appendUse(wrap, `#${prefix}-${piece.piece}`, {
+        x: piece.x,
+        y: piece.y,
+        width: piece.w,
+        height: piece.h,
+      });
+    }
+    parent.appendChild(wrap);
+    return;
+  }
+  appendUse(parent, `#${entry.symbol}`, {
+    x: 0,
+    y: 0,
+    width: w,
+    height: h,
+  });
+}
+
+/**
+ * Paint a glyph from pack configuration (families.glyph + states.frontier).
+ * Host applies frontier paints from the pack; it does not invent skin geometry.
+ */
 export function appendSkinnedGlyph(g, manifest, opts) {
   const {
     glyph,
@@ -162,168 +162,90 @@ export function appendSkinnedGlyph(g, manifest, opts) {
     reveal = false,
     live = false,
   } = opts;
-  const spec = (manifest.glyphs && manifest.glyphs[glyph]) || { soft: true };
-  const soft = !!spec.soft;
-  const rx = glyphRadius(manifest, glyph, h);
-  const paint = frontierPaint(manifest, frontier, soft);
+  const entry =
+    (manifest.families && manifest.families.glyph && manifest.families.glyph[glyph]) ||
+    null;
+  const paint = frontierPaint(manifest, frontier);
   const tokens = manifest.tokens || {};
-
+  const stroke = selected ? tokens.selected || paint.stroke : paint.stroke;
   const fillOpacity = reveal ? paint.revealOpacity : paint.opacity;
-  const stroke = selected
-    ? tokens.selected || "#5eeaff"
-    : soft
-      ? paint.strokeSoft
-      : paint.strokeHard;
 
-  const body = el("rect", {
+  // Frontier wash from pack states — keeps live loci readable with stub glyphs.
+  const wash = el("rect", {
     x: 0,
     y: 0,
     width: w,
     height: h,
-    rx,
-    ry: rx,
+    rx: 8,
+    ry: 8,
     fill: paint.fill,
     "fill-opacity": fillOpacity,
     stroke,
     "stroke-width": selected ? 3 : live ? 2.35 : 1.25,
-    class: soft ? "bt-body soft" : "bt-body hard",
+    class: "bt-body pack-frontier",
   });
-  if (frontier === "running") body.setAttribute("filter", "url(#glow)");
-  else if (frontier === "occupied") body.setAttribute("filter", "url(#glowOccupied)");
-  g.appendChild(body);
+  g.appendChild(wash);
 
-  if (soft) {
-    appendSoftOverlays(g, w, h, { running: frontier === "running", reveal, occupied: frontier === "occupied" });
-  } else {
-    appendHardOverlays(g, manifest, w, h, { reveal });
-  }
-
-  g.dataset.shape = soft ? "soft" : "hard";
-  g.dataset.running = frontier === "running" ? "1" : "0";
-  return { soft, rx };
-}
-
-function appendSoftOverlays(g, w, h, { running, reveal, occupied }) {
-  const sheenId = running ? "#soft-sheen-run" : "#soft-sheen";
-  const sheen = appendUse(g, sheenId, {
-    x: 0,
-    y: 0,
-    width: w,
-    height: h,
-    class: "bubble-sheen",
-    "pointer-events": "none",
-  });
-  sheen.setAttribute(
-    "fill-opacity",
-    reveal ? "0.95" : occupied ? "0.85" : "1",
-  );
-  // <use> opacity via attribute
-  sheen.setAttribute("opacity", reveal ? "0.95" : occupied ? "0.85" : "1");
-
-  appendUse(g, "#soft-rim", {
-    x: 0,
-    y: 0,
-    width: w,
-    height: h,
-    class: "bubble-rim",
-    "pointer-events": "none",
-  });
-  const glints = appendUse(g, "#soft-glints", {
-    x: 0,
-    y: 0,
-    width: w,
-    height: h,
-    class: "bubble-glints",
-    "pointer-events": "none",
-  });
-  glints.setAttribute("opacity", running ? "0.95" : "0.85");
-}
-
-function appendHardOverlays(g, manifest, w, h, { reveal }) {
-  const sliceName =
-    (manifest.glyphs && manifest.glyphs.door && manifest.glyphs.door.nine_slice) || "door";
-  const slice = manifest.nine_slices && manifest.nine_slices[sliceName];
-  if (slice) {
-    const wrap = el("g", {
-      class: "bt-nine-slice",
+  if (entry) {
+    const art = el("g", {
+      class: "bt-glyph-art",
       "pointer-events": "none",
-      opacity: reveal ? "0.55" : "0.85",
+      opacity: reveal ? "0.55" : "0.9",
     });
-    const prefix = slice.symbol_prefix || "door";
-    for (const piece of planNineSlice(w, h, slice)) {
-      appendUse(wrap, `#${prefix}-${piece.symbol}`, {
-        x: piece.x,
-        y: piece.y,
-        width: piece.w,
-        height: piece.h,
-      });
-    }
-    g.appendChild(wrap);
-    return;
+    paintSymbol(art, entry, w, h);
+    g.appendChild(art);
   }
-  // Fallback: stretchable pattern fill symbol.
-  appendUse(g, "#hard-tile-fill", {
-    x: 0,
-    y: 0,
-    width: w,
-    height: h,
-    class: "tile-texture",
-    "pointer-events": "none",
-    opacity: reveal ? "0.28" : "0.4",
-  });
+
+  g.dataset.shape = glyph === "door" ? "hard" : "soft";
+  g.dataset.running = frontier === "running" ? "1" : "0";
+  g.dataset.frontier = frontier || "idle";
+  return { soft: glyph !== "door", entry };
 }
 
-let _flowDefsCache = null;
-
-async function loadFlowDefsDocument() {
-  if (_flowDefsCache) return _flowDefsCache;
-  const manifest = await loadSkinManifest();
-  const href = `${SKIN_BASE}/${manifest.flowchart_defs_href || "flowchart-defs.svg"}`;
-  const res = await fetch(href);
-  if (!res.ok) throw new Error(`flowchart defs ${res.status}`);
-  const text = await res.text();
-  const parsed = new DOMParser().parseFromString(text, "image/svg+xml");
-  const srcDefs = parsed.querySelector("defs");
-  if (!srcDefs) throw new Error("flowchart-defs.svg missing <defs>");
-  _flowDefsCache = { manifest, srcDefs };
-  return _flowDefsCache;
-}
-
-export function injectFlowchartDefsSync(svg) {
-  if (!svg || !_flowDefsCache) return false;
-  if (svg.querySelector("defs#flowchart-runtime")) return true;
-  const dest = document.createElementNS(NS, "defs");
-  dest.setAttribute("id", "flowchart-runtime");
-  for (const child of [..._flowDefsCache.srcDefs.childNodes]) {
-    dest.appendChild(document.importNode(child, true));
-  }
-  svg.insertBefore(dest, svg.firstChild);
+export function injectFlowchartDefsSync(svg, pack) {
+  if (!svg || !pack) return false;
+  ensureDefs(svg, pack);
   return true;
 }
 
-/** Inject flowchart symbols (agent creator). */
 export async function ensureFlowchartDefs(svg) {
-  await loadFlowDefsDocument();
-  // Flowchart soft fills reference bubbleSheen — pull BT defs too.
-  await ensureSkinDefs(svg);
-  injectFlowchartDefsSync(svg);
-  return loadSkinManifest();
+  const flow = await loadFlowchartPack();
+  // Flowchart packs may reference chrome tokens; BT pack optional for theme.
+  const bt = await loadBubbleTroublePack();
+  if (svg) {
+    injectSkinDefsSync(svg, bt);
+    injectFlowchartDefsSync(svg, flow);
+  }
+  return flow.manifest;
 }
 
-export function appendFlowShape(parent, shape, x, y, w, h, label) {
+export function appendFlowShape(parent, shape, x, y, w, h, label, manifest) {
+  const entry =
+    (manifest &&
+      manifest.families &&
+      manifest.families.flowchart &&
+      manifest.families.flowchart[shape]) ||
+    null;
   const g = el("g", {
     class: `flow-node kind-${shape}`,
     transform: `translate(${x} ${y})`,
   });
-  appendUse(g, `#flow-${shape}`, { x: 0, y: 0, width: w, height: h });
+  if (entry) {
+    paintSymbol(g, entry, w, h);
+  } else {
+    // Fallback symbol ids from flowchart-basic bake.
+    appendUse(g, `#flowchart-${shape}`, { x: 0, y: 0, width: w, height: h });
+  }
   if (label) {
+    const ink =
+      (manifest && manifest.tokens && manifest.tokens.ink) || "#253048";
     const t = el("text", {
       x: w / 2,
       y: h / 2 + 4,
       "text-anchor": "middle",
       class: "flow-label",
       "font-size": 12,
-      fill: "#f4e8ff",
+      fill: ink,
     });
     t.textContent = label;
     g.appendChild(t);
