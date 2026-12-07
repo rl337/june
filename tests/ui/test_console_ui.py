@@ -11,7 +11,7 @@ pytestmark = pytest.mark.ui
 def test_shell_loads_bubble_trouble_scheme(page: Page) -> None:
     root = page.locator("#june-console")
     expect(root).to_have_attribute("data-ui-scheme", "bubble-trouble")
-    expect(page.locator(".scheme-mark")).to_contain_text("Bubble Trouble")
+    expect(page.locator(".scheme-mark").first).to_contain_text("Bubble Trouble")
     expect(page.locator('[data-view="graph"].is-open')).to_be_visible()
     expect(page.locator('[data-view="activity"].is-open')).to_be_visible()
     expect(page.locator('[data-view="chat"].is-open')).to_be_visible()
@@ -32,6 +32,49 @@ def test_graph_renders_seeded_nodes(page: Page) -> None:
     )
     assert "cron" in ids
     assert "minute" in ids
+
+
+def test_graph_uses_pack_tokens_for_labels_and_edges(page: Page) -> None:
+    """Labels/edges follow svg-skin-pack tokens (not retired BT pink/CSS --text)."""
+    page.wait_for_function(
+        """() => {
+          const label = document.querySelector('#canvas .graph-node .node-label');
+          const edge = document.querySelector('#canvas .graph-edge');
+          const fill = label && getComputedStyle(label).fill;
+          return !!(label && edge && fill && fill !== 'none' && edge.getAttribute('stroke'));
+        }""",
+        timeout=10_000,
+    )
+    paints = page.evaluate(
+        """() => {
+          const label = document.querySelector('#canvas .graph-node .node-label');
+          const edge = document.querySelector('#canvas .graph-edge');
+          const live = !!(edge && edge.classList.contains('is-live'));
+          const marker = document.querySelector(
+            live ? '#edgeArrowLive path' : '#edgeArrow path'
+          );
+          const computed = label ? getComputedStyle(label).fill : null;
+          return {
+            labelFillComputed: computed,
+            labelStyleFill: label && label.style.fill,
+            edgeStroke: edge && edge.getAttribute('stroke'),
+            markerFill: marker && marker.getAttribute('fill'),
+            live,
+          };
+        }"""
+    )
+    # Computed fill must be pack ink, not dark-theme lavender --text (#f3e8ff).
+    assert paints["labelStyleFill"]
+    assert paints["labelStyleFill"].lower() != "#f3e8ff"
+    assert paints["labelFillComputed"]
+    # getComputedStyle returns rgb(); reject the old --text lavender.
+    assert "243, 232, 255" not in paints["labelFillComputed"].replace(" ", "")
+    assert paints["labelFillComputed"] not in {"none", "rgba(0, 0, 0, 0)"}
+    # Edge stroke matches host marker pack token (edge_idle / edge_live).
+    assert paints["edgeStroke"]
+    assert paints["markerFill"]
+    assert paints["edgeStroke"].lower() == paints["markerFill"].lower()
+    assert paints["edgeStroke"].lower() not in {"#ff5eb0", "#6a4cb8", "#2ad49a"}
 
 
 def test_zoom_controls_update_level(page: Page) -> None:

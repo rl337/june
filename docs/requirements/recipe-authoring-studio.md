@@ -104,9 +104,11 @@ compile. Palette UX should expose the five flowchart shapes explicitly.
 
 ## Dependency / runtime
 
-Unchartable requires **Python ≥ 3.11**. Ship behind optional extra
-`june[authoring]` (`unchartable>=0.3.0`). Console without the extra keeps
-Bubble Trouble; authoring routes return 503 with install hint.
+Unchartable requires **Python ≥ 3.11**. Ship behind optional extras
+`june[authoring]` / `june[skins]` (Unchartable pin including SVG Skin Pack
+v1 — see [`svg-skin-pack.md`](./svg-skin-pack.md)). Console without the
+extra still serves vendored Skin Pack assets + Loader JS for Bubble Trouble;
+authoring routes return 503 with install hint.
 
 ## Non-goals (v1)
 
@@ -122,7 +124,8 @@ Bubble Trouble; authoring routes return 503 with install hint.
    soft-point parallelogram.
 2. Decision diamonds compile only with ≥2 outbound flow edges.
 3. Compile produces a `GraphTemplateSpec` visible in June’s template registry.
-4. Live console graph viz remains Bubble Trouble and does not import authoring
+4. Live console graph viz remains Bubble Trouble (Unchartable
+   `june-bubble-trouble` pack + Loader JS) and does not import authoring
    skins.
 5. Catalog change / new draft does not require MH package edits.
 

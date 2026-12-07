@@ -1,5 +1,8 @@
 """June recipe authoring — flowchart IR, Unchartable render, compile."""
 
+from june.recipes.authoring.catalog import RecipeCatalogService
+from june.recipes.authoring.compile import CompileResult, RecipeCompileService
+from june.recipes.authoring.diagram import RecipeDiagramService
 from june.recipes.authoring.document import (
     FLOWCHART_SHAPES,
     AuthoringEdge,
@@ -7,9 +10,6 @@ from june.recipes.authoring.document import (
     RecipeDocument,
     shape_for_node_kind,
 )
-from june.recipes.authoring.catalog import RecipeCatalogService
-from june.recipes.authoring.compile import RecipeCompileService, CompileResult
-from june.recipes.authoring.diagram import RecipeDiagramService
 from june.recipes.authoring.render import RecipeRenderService
 
 __all__ = [

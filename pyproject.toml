@@ -44,7 +44,11 @@ console = [
   "python-multipart>=0.0.9",
 ]
 authoring = [
-  "unchartable>=0.3.0; python_version >= '3.11'",
+  # SVG Skin Pack v1 (#13) — pin until Unchartable cuts a 0.4.x release.
+  "unchartable @ git+https://github.com/rl337/unchartable.git@d082e81fa2fd755748da880b11d6d2398ca08892 ; python_version >= '3.11'",
+]
+skins = [
+  "unchartable @ git+https://github.com/rl337/unchartable.git@d082e81fa2fd755748da880b11d6d2398ca08892 ; python_version >= '3.11'",
 ]
 container = [
   "mechaharness>=0.5.0",

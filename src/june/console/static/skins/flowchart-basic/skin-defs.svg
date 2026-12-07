@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" data-ink="#253048">
+  <defs>
+  <symbol id="chrome-window-nw" viewBox="0 0 10 10" preserveAspectRatio="none">
+    <path d="M 10 0 H 10 V 10 H 0 V 10 Q 0 0 10 0 Z" fill="#edf1f7"/>
+    <path d="M 0 10 V 10 Q 0 0 10 0 H 10" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-ne" viewBox="0 0 10 10" preserveAspectRatio="none">
+    <path d="M 0 0 H 0 Q 10 0 10 10 V 10 H 0 Z" fill="#edf1f7"/>
+    <path d="M 0 0 H 0 Q 10 0 10 10 V 10" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-sw" viewBox="0 0 10 10" preserveAspectRatio="none">
+    <path d="M 0 0 H 10 V 10 H 10 Q 0 10 0 0 Z" fill="#edf1f7"/>
+    <path d="M 10 10 H 10 Q 0 10 0 0 V 0" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-se" viewBox="0 0 10 10" preserveAspectRatio="none">
+    <path d="M 0 0 H 10 V 0 Q 10 10 0 10 H 0 Z" fill="#edf1f7"/>
+    <path d="M 10 0 V 0 Q 10 10 0 10 H 0" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-n" viewBox="0 0 16 10" preserveAspectRatio="none">
+    <rect x="0" y="0" width="16" height="10" fill="#edf1f7"/>
+    <path d="M 0 0 H 16" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-s" viewBox="0 0 16 10" preserveAspectRatio="none">
+    <rect x="0" y="0" width="16" height="10" fill="#edf1f7"/>
+    <path d="M 0 10 H 16" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-w" viewBox="0 0 10 16" preserveAspectRatio="none">
+    <rect x="0" y="0" width="10" height="16" fill="#edf1f7"/>
+    <path d="M 0 0 V 16" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-e" viewBox="0 0 10 16" preserveAspectRatio="none">
+    <rect x="0" y="0" width="10" height="16" fill="#edf1f7"/>
+    <path d="M 10 0 V 16" fill="none" stroke="#8994aa" stroke-width="1"/>
+  </symbol>
+  <symbol id="chrome-window-c" viewBox="0 0 16 16" preserveAspectRatio="none">
+    <rect x="0" y="0" width="16" height="16" fill="#edf1f7"/>
+  </symbol>
+  <symbol id="chrome-window" viewBox="0 0 320 200" preserveAspectRatio="none">
+    <rect x="0" y="0" width="320" height="200" rx="10" fill="#edf1f7" stroke="#8994aa" stroke-width="1"/>
+    <rect x="1" y="1" width="318" height="44" rx="9" fill="#dce3ef"/>
+    <circle cx="298" cy="22.0" r="5" fill="#8994aa"/>
+  </symbol>
+  <symbol id="chrome-button" viewBox="0 0 120 32" preserveAspectRatio="none">
+    <rect x="0" y="0" width="120" height="32" rx="6" fill="#4459b8"/>
+  </symbol>
+  <symbol id="flowchart-process" viewBox="0 0 160 80" preserveAspectRatio="none">
+    <rect x="4" y="8" width="152" height="64" rx="4" fill="#edf1f7" stroke="#8994aa" stroke-width="2"/>
+  </symbol>
+  <symbol id="flowchart-decision" viewBox="0 0 160 80" preserveAspectRatio="none">
+    <path d="M80 6 L154 40 L80 74 L6 40 Z" fill="#edf1f7" stroke="#8994aa" stroke-width="2"/>
+  </symbol>
+  <symbol id="flowchart-terminator" viewBox="0 0 160 80" preserveAspectRatio="none">
+    <rect x="8" y="16" width="144" height="48" rx="24" fill="#edf1f7" stroke="#8994aa" stroke-width="2"/>
+  </symbol>
+  <symbol id="flowchart-input" viewBox="0 0 160 80" preserveAspectRatio="none">
+    <path d="M28 12 L152 12 L132 68 L8 68 Z" fill="#edf1f7" stroke="#8994aa" stroke-width="2"/>
+  </symbol>
+  <symbol id="flowchart-subroutine" viewBox="0 0 160 80" preserveAspectRatio="none">
+    <rect x="4" y="8" width="152" height="64" rx="2" fill="#edf1f7" stroke="#8994aa" stroke-width="2"/>
+    <line x1="16" y1="8" x2="16" y2="72" stroke="#8994aa" stroke-width="2"/>
+    <line x1="144" y1="8" x2="144" y2="72" stroke="#8994aa" stroke-width="2"/>
+  </symbol>
+  </defs>
+</svg>
