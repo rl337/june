@@ -4,22 +4,16 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>June · Agent creator</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="/static/console.css?v=skin-bt" />
-    <link rel="stylesheet" href="/static/creator.css?v=skin-bt" />
+    <link rel="stylesheet" href="/static/console.css?v=unchartable-040" />
+    <link rel="stylesheet" href="/static/creator.css?v=unchartable-040" />
   </head>
   <body class="creator-page">
     <header class="creator-header">
       <a class="creator-brand" href="/">June</a>
       <h1>Agent creator</h1>
       <p class="creator-lede">
-        Authoring uses flowchart silhouettes (Unchartable-shaped). Live runs stay Bubble Trouble.
-        Skins below are baked static assets — swap the pack for an Unchartable bake later.
+        Authoring and live runs use the installed Unchartable skin library.
+        This gallery previews its flowchart shapes and resizable Bubble Trouble glyphs.
       </p>
     </header>
 
@@ -36,7 +30,7 @@
       <section class="creator-panel" aria-labelledby="skin-title">
         <div class="panel-head">
           <h2 id="skin-title">Bubble Trouble skins</h2>
-          <span class="panel-tag">nine-slice</span>
+          <span class="panel-tag">resizable</span>
         </div>
         <label class="tile-slider">
           Door width
@@ -45,11 +39,11 @@
         </label>
         <svg id="creator-skins" class="creator-canvas creator-canvas--skins" role="img" aria-label="Glyph skin gallery"></svg>
         <p class="panel-note">
-          Soft glyphs stretch membrane overlays. Doors tile ridge pieces so longer chambers keep crisp Norfair ridges.
+          Artwork, states and resizing are rendered by Unchartable 0.4.0.
         </p>
       </section>
     </main>
 
-    <script type="module" src="/static/creator.js?v=skin-bt"></script>
+    <script type="module" src="/static/creator.js?v=unchartable-040"></script>
   </body>
 </html>

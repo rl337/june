@@ -9,7 +9,8 @@ bindable MechaHarness graphs.
 Rendering and layout use **[Unchartable](https://github.com/rl337/unchartable)**
 `TypedDiagram(kind="flow")` with classic flowchart silhouettes. Live execution
 visualization stays **Bubble Trouble** ([`bubble-trouble-graph-viz.md`](./bubble-trouble-graph-viz.md))
-— authoring structure ≠ execution weather.
+— authoring structure ≠ execution weather. Skinned SVG pieces follow the shared
+[`svg-skin-pack.md`](./svg-skin-pack.md) contract.
 
 ## Ownership
 
@@ -104,9 +105,9 @@ compile. Palette UX should expose the five flowchart shapes explicitly.
 
 ## Dependency / runtime
 
-Unchartable requires **Python ≥ 3.11**. Ship behind optional extra
-`june[authoring]` (`unchartable>=0.3.0`). Console without the extra keeps
-Bubble Trouble; authoring routes return 503 with install hint.
+June requires **Python ≥ 3.11** and `unchartable>=0.4.0,<0.5`.
+Unchartable supplies both live-console and authoring skins. `june[authoring]`
+remains an empty compatibility extra; no additional installation is needed.
 
 ## Non-goals (v1)
 

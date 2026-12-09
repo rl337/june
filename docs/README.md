@@ -18,6 +18,8 @@
   channel-agnostic `june.chat` recipe, `generate_image` tool, REST/console fronts.
 - **[Recipe authoring studio](requirements/recipe-authoring-studio.md)** —
   Unchartable flowchart authoring services for incubating June recipes.
+- **[Unchartable skin integration](requirements/svg-skin-pack.md)** — installed
+  library artwork, runtime, fonts and June’s semantic bindings.
 - **[Eval research brief](inspiration/eval-research.md)** — application-level
   evaluation research handoff.
 - **[OpenAI Dots always-on inspiration](inspiration/openai-dots-always-on-agent-inspiration.md)** —

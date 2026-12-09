@@ -2,12 +2,10 @@
   min-height: 100vh;
   margin: 0;
   padding: 28px 32px 48px;
-  background:
-    radial-gradient(ellipse 80% 50% at 20% 0%, #3a1848 0%, transparent 55%),
-    radial-gradient(ellipse 60% 40% at 90% 10%, #1a2858 0%, transparent 50%),
-    #08060e;
-  color: #f4e8ff;
-  font-family: "IBM Plex Sans", system-ui, sans-serif;
+
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body, sans-serif);
 }
 
 .creator-header {
@@ -17,11 +15,11 @@
 
 .creator-brand {
   display: inline-block;
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono, monospace);
   font-size: 13px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #5eeaff;
+  color: var(--accent);
   text-decoration: none;
   margin-bottom: 10px;
 }
@@ -36,7 +34,7 @@
 .creator-lede {
   margin: 0;
   max-width: 52rem;
-  color: #c8b4d8;
+  color: var(--running);
   line-height: 1.45;
   font-size: 0.98rem;
 }
@@ -57,8 +55,9 @@
 }
 
 .creator-panel {
-  background: linear-gradient(160deg, rgba(40, 18, 56, 0.72), rgba(12, 10, 22, 0.9));
-  border: 1px solid rgba(255, 94, 176, 0.22);
+
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--danger) 22%, transparent);
   border-radius: 14px;
   padding: 16px 16px 18px;
 }
@@ -78,11 +77,11 @@
 }
 
 .panel-tag {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono, monospace);
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #ff8ec8;
+  color: var(--running);
   opacity: 0.85;
 }
 
@@ -91,8 +90,8 @@
   height: 360px;
   display: block;
   border-radius: 10px;
-  background: #050208;
-  border: 1px solid rgba(106, 76, 184, 0.35);
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
 }
 
 .creator-canvas--skins {
@@ -107,12 +106,12 @@
   flex-wrap: wrap;
   gap: 8px 14px;
   font-size: 12px;
-  color: #b9a4c8;
+  color: var(--running);
 }
 
 .creator-legend li::before {
   content: "▸ ";
-  color: #ff5eb0;
+  color: var(--danger);
 }
 
 .tile-slider {
@@ -121,31 +120,31 @@
   gap: 10px;
   margin-bottom: 10px;
   font-size: 13px;
-  color: #d8c4e8;
+  color: var(--running);
 }
 
 .tile-slider input {
   flex: 1;
-  accent-color: #ff5eb0;
+  accent-color: var(--danger);
 }
 
 .tile-slider output {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: var(--font-mono, monospace);
   min-width: 2.5rem;
   text-align: right;
-  color: #5eeaff;
+  color: var(--accent);
 }
 
 .panel-note {
   margin: 10px 0 0;
   font-size: 12px;
   line-height: 1.4;
-  color: #9a86ae;
+  color: var(--running);
 }
 
 .flow-label,
 .skin-label {
-  font-family: "IBM Plex Sans", sans-serif;
-  fill: #f4e8ff;
+  font-family: var(--font-body, sans-serif);
+  fill: var(--text);
   pointer-events: none;
 }

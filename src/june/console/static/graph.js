@@ -1,6 +1,7 @@
 /** Continuous zoom/pan graph viewport with content-sized nested nodes. */
 
-import { appendSkinnedGlyph, ensureSkinDefs, injectSkinDefsSync } from "./skin.js";
+import { appendSkinnedGlyph, loadSkin } from "./skin.js";
+import { resetDiagram } from "./diagram.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const MIN_ZOOM = 0.15;
@@ -33,7 +34,7 @@ export class GraphViewport {
   _ensureSkin() {
     if (this._skin) return Promise.resolve(this._skin);
     if (this._skinLoading) return this._skinLoading;
-    this._skinLoading = ensureSkinDefs(this.svg)
+    this._skinLoading = loadSkin()
       .then((manifest) => {
         this._skin = manifest;
         this._skinLoading = null;
@@ -42,7 +43,7 @@ export class GraphViewport {
       })
       .catch((err) => {
         this._skinLoading = null;
-        console.warn("Bubble Trouble skin load failed; glyphs may be plain", err);
+        console.warn("Unchartable skin load failed", err);
         return null;
       });
     return this._skinLoading;
@@ -239,14 +240,12 @@ export class GraphViewport {
   render() {
     const svg = this.svg;
     const world = this.world || { nodes: [], edges: [] };
-    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    resetDiagram(svg);
 
     const vb = this._viewBox();
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
 
-    // Skin defs come from baked assets (skin-defs.svg). Sync reinject after clear.
-    if (this._skin) injectSkinDefsSync(svg);
-    else this._ensureSkin();
+    if (!this._skin) this._ensureSkin();
 
     const root = el("g", { class: "world-root" });
     svg.appendChild(root);
@@ -398,13 +397,12 @@ function drawEdges(layer, edges, index, depth, { runningIds = new Set() } = {}) 
     const path = el("path", {
       d: route.d,
       fill: "none",
-      stroke: live ? "#ff5eb0" : depth === 0 ? "#6a4cb8" : "#2ad49a",
+      stroke: live ? "var(--running)" : "var(--edge)",
       "stroke-width": live ? 2.4 : depth === 0 ? 2 : 1.2,
       "stroke-opacity": live ? "0.95" : "0.85",
       "stroke-linejoin": "round",
       "stroke-linecap": "round",
       class: `graph-edge${live ? " is-live" : ""}`,
-      "marker-end": live ? "url(#edgeArrowLive)" : "url(#edgeArrow)",
     });
     layer.appendChild(path);
     if (edge.label) {
@@ -508,8 +506,7 @@ function drawNodeTree(layer, node, ctx) {
     });
   }
 
-  // Role → Bubble Trouble glyph via baked skin assets (+ nine-slice doors).
-  const soft = glyph !== "door";
+  // June role → Unchartable glyph; artwork and sizing belong to the library.
   if (ctx.skin) {
     appendSkinnedGlyph(g, ctx.skin, {
       glyph,
@@ -521,24 +518,8 @@ function drawNodeTree(layer, node, ctx) {
       live,
     });
   } else {
-    // Skin still loading — flat placeholder so layout stays readable.
-    const rx = soft ? Math.min(26, Math.max(14, node.h * 0.28)) : 4;
-    g.appendChild(
-      el("rect", {
-        x: 0,
-        y: 0,
-        width: node.w,
-        height: node.h,
-        rx,
-        ry: rx,
-        fill: soft ? "#4a1848" : "#3a2a6e",
-        "fill-opacity": reveal ? "0.26" : "0.85",
-        stroke: selected ? "#5eeaff" : soft ? "#ff5eb0" : "#2ad49a",
-        "stroke-width": selected ? 3 : 1.25,
-      }),
-    );
-    g.dataset.shape = soft ? "soft" : "hard";
-    g.dataset.running = frontier === "running" ? "1" : "0";
+    // Transparent hit target while the dependency loads; no local artwork.
+    g.appendChild(el("rect", { width: node.w, height: node.h, fill: "transparent" }));
   }
 
   if (node.label && screenH >= LABEL_MIN_PX) {
@@ -587,12 +568,11 @@ function drawNodeTree(layer, node, ctx) {
         el("path", {
           d: route.d,
           fill: "none",
-          stroke: childLive ? "#ff5eb0" : "#6a4cb8",
+          stroke: childLive ? "var(--running)" : "var(--edge)",
           "stroke-width": childLive ? 1.8 : 1.25,
           "stroke-linejoin": "round",
           "stroke-linecap": "round",
           class: `graph-edge${childLive ? " is-live" : ""}`,
-          "marker-end": childLive ? "url(#edgeArrowLive)" : "url(#edgeArrow)",
         }),
       );
       if (edge.label) {

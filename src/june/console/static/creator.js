@@ -1,14 +1,8 @@
-/** Agent creator preview — flowchart authoring + BT skin / nine-slice demo. */
+/** Agent creator preview using Unchartable flowchart and glyph artwork. */
 
-import {
-  appendFlowShape,
-  appendSkinnedGlyph,
-  ensureFlowchartDefs,
-  ensureSkinDefs,
-  injectFlowchartDefsSync,
-  injectSkinDefsSync,
-  loadSkinManifest,
-} from "./skin.js";
+import { appendFlowShape, appendSkinnedGlyph, loadSkin } from "./skin.js";
+import { resetDiagram } from "./diagram.js";
+import { skinInterface } from "./ui-skin.js";
 
 const SAMPLE_FLOW = [
   { id: "start", shape: "terminator", label: "wake", x: 40, y: 40, w: 120, h: 48 },
@@ -52,9 +46,7 @@ function centerOf(n) {
 }
 
 function drawFlow(svg) {
-  while (svg.firstChild) svg.removeChild(svg.firstChild);
-  injectSkinDefsSync(svg);
-  injectFlowchartDefsSync(svg);
+  resetDiagram(svg);
 
   svg.setAttribute("viewBox", "0 0 760 260");
   const root = el("g", { class: "flow-root" });
@@ -68,11 +60,11 @@ function drawFlow(svg) {
     const p2 = centerOf(to);
     const midX = (p1.x + p2.x) / 2;
     const path = el("path", {
+      class: "flow-edge",
       d: `M ${p1.x} ${p1.y} C ${midX} ${p1.y}, ${midX} ${p2.y}, ${p2.x} ${p2.y}`,
       fill: "none",
-      stroke: "#6a4cb8",
+      stroke: "var(--edge)",
       "stroke-width": 1.6,
-      "marker-end": "url(#edgeArrow)",
     });
     root.appendChild(path);
     if (label) {
@@ -82,7 +74,7 @@ function drawFlow(svg) {
         class: "flow-label",
         "font-size": 11,
         "text-anchor": "middle",
-        fill: "#ff8ec8",
+        fill: "var(--accent)",
       });
       t.textContent = label;
       root.appendChild(t);
@@ -95,8 +87,7 @@ function drawFlow(svg) {
 }
 
 function drawSkins(svg, manifest, doorW) {
-  while (svg.firstChild) svg.removeChild(svg.firstChild);
-  injectSkinDefsSync(svg);
+  resetDiagram(svg);
   svg.setAttribute("viewBox", "0 0 420 280");
   const root = el("g", { class: "skin-root" });
   svg.appendChild(root);
@@ -134,7 +125,7 @@ function drawSkins(svg, manifest, doorW) {
     }
   }
 
-  // Variable-length door row — demonstrates nine-slice tiling.
+  // Variable-length doors use the sizing policy shipped in the pack.
   const doorY = 160;
   const doorH = 56;
   const widths = [64, doorW, Math.min(260, doorW + 80)];
@@ -162,6 +153,7 @@ function drawSkins(svg, manifest, doorW) {
     root.appendChild(g);
     dx += w + 16;
   }
+  svg.setAttribute("viewBox", `0 0 ${Math.max(420, dx)} 280`);
 }
 
 async function main() {
@@ -179,9 +171,8 @@ async function main() {
     "<li>subroutine — nested MH tiles</li>",
   ].join("");
 
-  const manifest = await loadSkinManifest();
-  await ensureSkinDefs(skinSvg);
-  await ensureFlowchartDefs(flowSvg);
+  const manifest = await loadSkin();
+  skinInterface(manifest);
 
   drawFlow(flowSvg);
   const redrawSkins = () => {
@@ -197,6 +188,6 @@ main().catch((err) => {
   console.error(err);
   document.body.insertAdjacentHTML(
     "beforeend",
-    `<p style="color:#ff8ec8;padding:1rem">Skin load failed: ${String(err)}</p>`,
+    "<p class=chat-error>Unchartable skin could not be loaded.</p>",
   );
 });
