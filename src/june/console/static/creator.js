@@ -126,7 +126,7 @@ function drawSkins(svg, manifest, doorW) {
   }
 
   // Variable-length doors use the sizing policy shipped in the pack.
-  const doorY = 160;
+  const doorY = 212;
   const doorH = 56;
   const widths = [64, doorW, Math.min(260, doorW + 80)];
   let dx = 16;
@@ -153,7 +153,7 @@ function drawSkins(svg, manifest, doorW) {
     root.appendChild(g);
     dx += w + 16;
   }
-  svg.setAttribute("viewBox", `0 0 ${Math.max(420, dx)} 280`);
+  svg.setAttribute("viewBox", `0 0 ${Math.max(420, dx)} 310`);
 }
 
 async function main() {
