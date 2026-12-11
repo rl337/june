@@ -42,7 +42,7 @@ docs/inspiration/dev-blog-inspiration.md
 ## Setup
 
 ```bash
-python -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -U pip setuptools wheel
 pip install -e ".[dev]"
@@ -177,3 +177,10 @@ june --data-dir /tmp/june-data dream
 
 See the inspiration doc for requirements language and the monitoring protocol
 for how this boundary evolves.
+
+### Console appearance
+
+June requires Python 3.11+ and Unchartable 0.4.x. The console and creator use
+Unchartable’s bundled Bubble Trouble pack, browser renderer and portable fonts.
+No separate skin build or downloaded fonts are required. See
+[skin integration](docs/requirements/svg-skin-pack.md).

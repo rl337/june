@@ -13,13 +13,8 @@ class RecipeRenderService:
         self.diagrams = diagrams or RecipeDiagramService()
 
     def render_svg(self, document: RecipeDocument) -> bytes:
-        try:
-            from unchartable import render
-        except ImportError as exc:  # pragma: no cover
-            raise RuntimeError(
-                "unchartable is required for recipe SVG render "
-                "(pip install 'june[authoring]' on Python ≥ 3.11)"
-            ) from exc
+        from unchartable import render
+
         model = self.diagrams.to_typed_diagram(document)
         rendered = render(model)
         data = getattr(rendered, "data", None)

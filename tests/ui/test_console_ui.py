@@ -35,46 +35,39 @@ def test_graph_renders_seeded_nodes(page: Page) -> None:
 
 
 def test_graph_uses_pack_tokens_for_labels_and_edges(page: Page) -> None:
-    """Labels/edges follow svg-skin-pack tokens (not retired BT pink/CSS --text)."""
-    page.wait_for_function(
-        """() => {
-          const label = document.querySelector('#canvas .graph-node .node-label');
-          const edge = document.querySelector('#canvas .graph-edge');
-          const fill = label && getComputedStyle(label).fill;
-          return !!(label && edge && fill && fill !== 'none' && edge.getAttribute('stroke'));
-        }""",
-        timeout=10_000,
-    )
+    """Released pack colours win over retired hardcoded artwork and CSS."""
+    page.wait_for_selector("#canvas .skin-pack-instance")
     paints = page.evaluate(
-        """() => {
+        """async () => {
+          const {loadSkin} = await import('/static/skin.js');
+          const {manifest} = await loadSkin();
           const label = document.querySelector('#canvas .graph-node .node-label');
           const edge = document.querySelector('#canvas .graph-edge');
-          const live = !!(edge && edge.classList.contains('is-live'));
-          const marker = document.querySelector(
-            live ? '#edgeArrowLive path' : '#edgeArrow path'
-          );
-          const computed = label ? getComputedStyle(label).fill : null;
+          const live = edge.classList.contains('is-live');
+          const markerUrl = getComputedStyle(edge).markerEnd;
+          const markerId = markerUrl.match(/#([^"\\)]+)/)?.[1];
+          const marker = markerId && document.getElementById(markerId);
+          const probe = document.createElement('span');
+          document.body.append(probe);
+          const rgb = colour => {
+            probe.style.color = colour;
+            return getComputedStyle(probe).color;
+          };
+          const expectedInk = rgb(manifest.tokens.ink);
+          const expectedEdge = rgb(live ? manifest.states.frontier.running.stroke
+            : manifest.tokens.edge_idle);
+          probe.remove();
           return {
-            labelFillComputed: computed,
-            labelStyleFill: label && label.style.fill,
-            edgeStroke: edge && edge.getAttribute('stroke'),
-            markerFill: marker && marker.getAttribute('fill'),
-            live,
+            ink: getComputedStyle(label).fill, expectedInk,
+            edge: getComputedStyle(edge).stroke, expectedEdge,
+            markerFill: marker?.querySelector('path')?.getAttribute('fill'),
           };
         }"""
     )
-    # Computed fill must be pack ink, not dark-theme lavender --text (#f3e8ff).
-    assert paints["labelStyleFill"]
-    assert paints["labelStyleFill"].lower() != "#f3e8ff"
-    assert paints["labelFillComputed"]
-    # getComputedStyle returns rgb(); reject the old --text lavender.
-    assert "243, 232, 255" not in paints["labelFillComputed"].replace(" ", "")
-    assert paints["labelFillComputed"] not in {"none", "rgba(0, 0, 0, 0)"}
-    # Edge stroke matches host marker pack token (edge_idle / edge_live).
-    assert paints["edgeStroke"]
-    assert paints["markerFill"]
-    assert paints["edgeStroke"].lower() == paints["markerFill"].lower()
-    assert paints["edgeStroke"].lower() not in {"#ff5eb0", "#6a4cb8", "#2ad49a"}
+    assert paints["ink"] == paints["expectedInk"]
+    assert paints["edge"] == paints["expectedEdge"]
+    assert paints["markerFill"] == "context-stroke"
+
 
 
 def test_zoom_controls_update_level(page: Page) -> None:

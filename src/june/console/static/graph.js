@@ -1,13 +1,7 @@
 /** Continuous zoom/pan graph viewport with content-sized nested nodes. */
 
-import {
-  appendSkinnedGlyph,
-  edgeStroke,
-  injectSkinDefsSync,
-  labelInk,
-  loadSkinPack,
-  packTokens,
-} from "./skin.js";
+import { appendSkinnedGlyph, loadSkin } from "./skin.js";
+import { resetDiagram } from "./diagram.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const MIN_ZOOM = 0.15;
@@ -32,28 +26,24 @@ export class GraphViewport {
     this._raf = null;
     this._index = new Map();
     this._skin = null;
-    this._skinPack = null;
     this._skinLoading = null;
     this._bindInput();
     this._ensureSkin();
   }
 
   _ensureSkin() {
-    if (this._skinPack) return Promise.resolve(this._skinPack);
+    if (this._skin) return Promise.resolve(this._skin);
     if (this._skinLoading) return this._skinLoading;
-    this._skinLoading = loadSkinPack()
-      .then(async (pack) => {
-        this._skinPack = pack;
-        this._skin = pack.manifest;
-        injectSkinDefsSync(this.svg, pack);
+    this._skinLoading = loadSkin()
+      .then((manifest) => {
+        this._skin = manifest;
         this._skinLoading = null;
         this.render();
-        return pack;
+        return manifest;
       })
       .catch((err) => {
         this._skinLoading = null;
-        // Fail-fast for packs: do not pretend a bad/missing pack is usable.
-        console.error("SVG Skin Pack load refused; glyphs unavailable", err);
+        console.warn("Unchartable skin load failed", err);
         return null;
       });
     return this._skinLoading;
@@ -250,21 +240,18 @@ export class GraphViewport {
   render() {
     const svg = this.svg;
     const world = this.world || { nodes: [], edges: [] };
-    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    resetDiagram(svg);
 
     const vb = this._viewBox();
     svg.setAttribute("viewBox", `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
 
-    // Pack defs via Unchartable Loader JS. Sync reinject after clear.
-    if (this._skinPack) injectSkinDefsSync(svg, this._skinPack);
-    else this._ensureSkin();
+    if (!this._skin) this._ensureSkin();
 
     const root = el("g", { class: "world-root" });
     svg.appendChild(root);
 
     const runningIds = new Set(world.running_node_ids || []);
-    const skin = this._skin;
-    drawEdges(root, world.edges || [], this._index, 0, { runningIds, skin });
+    drawEdges(root, world.edges || [], this._index, 0, { runningIds });
     (world.nodes || []).forEach((node) => {
       drawNodeTree(root, node, {
         absX: node.x,
@@ -272,7 +259,7 @@ export class GraphViewport {
         zoom: this.zoom,
         selectedId: this.selectedId,
         runningIds,
-        skin,
+        skin: this._skin,
         onSelect: (id) => this.select(id),
         onStackBadge: (n) => {
           if (this.onStackBadge) this.onStackBadge(n);
@@ -382,14 +369,13 @@ function routeOrthogonal(a, b, { lane = 0 } = {}) {
   };
 }
 
-function drawEdges(layer, edges, index, depth, { runningIds = new Set(), skin = null } = {}) {
+function drawEdges(layer, edges, index, depth, { runningIds = new Set() } = {}) {
   // Group fan-out from the same source so elbows take distinct lanes.
   const fanCount = new Map();
   for (const edge of edges) {
     fanCount.set(edge.from, (fanCount.get(edge.from) || 0) + 1);
   }
   const fanSeen = new Map();
-  const tokens = packTokens(skin);
   for (const edge of edges) {
     const a = index.get(edge.from);
     const b = index.get(edge.to);
@@ -408,17 +394,15 @@ function drawEdges(layer, edges, index, depth, { runningIds = new Set(), skin = 
       lane = seen - (n - 1) / 2;
     }
     const route = routeOrthogonal(boxOf(a), boxOf(b), { lane });
-    const stroke = edgeStroke(skin, { live });
     const path = el("path", {
       d: route.d,
       fill: "none",
-      stroke,
+      stroke: live ? "var(--running)" : "var(--edge)",
       "stroke-width": live ? 2.4 : depth === 0 ? 2 : 1.2,
       "stroke-opacity": live ? "0.95" : "0.85",
       "stroke-linejoin": "round",
       "stroke-linecap": "round",
       class: `graph-edge${live ? " is-live" : ""}`,
-      "marker-end": live ? "url(#edgeArrowLive)" : "url(#edgeArrow)",
     });
     layer.appendChild(path);
     if (edge.label) {
@@ -426,7 +410,6 @@ function drawEdges(layer, edges, index, depth, { runningIds = new Set(), skin = 
         x: route.labelX,
         y: route.labelY,
         class: "edge-label",
-        fill: tokens.ink,
         "font-size": depth === 0 ? 10 : 9,
       });
       label.textContent = truncate(edge.label, depth === 0 ? 28 : 20);
@@ -523,8 +506,7 @@ function drawNodeTree(layer, node, ctx) {
     });
   }
 
-  // Role → Bubble Trouble glyph via baked skin assets (+ nine-slice doors).
-  const soft = glyph !== "door";
+  // June role → Unchartable glyph; artwork and sizing belong to the library.
   if (ctx.skin) {
     appendSkinnedGlyph(g, ctx.skin, {
       glyph,
@@ -536,28 +518,11 @@ function drawNodeTree(layer, node, ctx) {
       live,
     });
   } else {
-    // Skin still loading — flat placeholder so layout stays readable.
-    const rx = soft ? Math.min(26, Math.max(14, node.h * 0.28)) : 4;
-    g.appendChild(
-      el("rect", {
-        x: 0,
-        y: 0,
-        width: node.w,
-        height: node.h,
-        rx,
-        ry: rx,
-        fill: soft ? "#4a1848" : "#3a2a6e",
-        "fill-opacity": reveal ? "0.26" : "0.85",
-        stroke: selected ? "#5eeaff" : soft ? "#ff5eb0" : "#2ad49a",
-        "stroke-width": selected ? 3 : 1.25,
-      }),
-    );
-    g.dataset.shape = soft ? "soft" : "hard";
-    g.dataset.running = frontier === "running" ? "1" : "0";
+    // Transparent hit target while the dependency loads; no local artwork.
+    g.appendChild(el("rect", { width: node.w, height: node.h, fill: "transparent" }));
   }
 
   if (node.label && screenH >= LABEL_MIN_PX) {
-    const ink = ctx.skin ? labelInk(ctx.skin, frontier) : "#253048";
     const label = el("text", {
       x: node.w / 2,
       y: reveal ? 18 : node.h / 2 + 4,
@@ -565,8 +530,6 @@ function drawNodeTree(layer, node, ctx) {
       class: "node-label",
       "font-size": reveal ? 12 : Math.min(14, Math.max(9, 12 / Math.sqrt(ctx.zoom))),
     });
-    // Inline style beats console.css .node-label / .is-selected fill rules.
-    label.style.fill = ink;
     label.textContent = truncate(node.label, reveal ? 28 : 18);
     g.appendChild(label);
   }
@@ -605,12 +568,11 @@ function drawNodeTree(layer, node, ctx) {
         el("path", {
           d: route.d,
           fill: "none",
-          stroke: edgeStroke(ctx.skin, { live: childLive }),
+          stroke: childLive ? "var(--running)" : "var(--edge)",
           "stroke-width": childLive ? 1.8 : 1.25,
           "stroke-linejoin": "round",
           "stroke-linecap": "round",
           class: `graph-edge${childLive ? " is-live" : ""}`,
-          "marker-end": childLive ? "url(#edgeArrowLive)" : "url(#edgeArrow)",
         }),
       );
       if (edge.label) {
@@ -618,7 +580,6 @@ function drawNodeTree(layer, node, ctx) {
           x: route.labelX,
           y: route.labelY,
           class: "edge-label",
-          fill: packTokens(ctx.skin).ink,
           "font-size": 9,
         });
         t.textContent = truncate(edge.label, 20);

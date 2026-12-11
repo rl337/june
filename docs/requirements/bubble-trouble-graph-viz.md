@@ -31,10 +31,14 @@ where). Bubble Trouble is the **aesthetic** we expand — not a flat SVG clone.
 - **MechaHarness:** `NodeComponent` kinds, checkpoint nest, edge reasons,
   `recipes render` layout semantics (inspiration only — do not embed MH SVG).
 
-Cross-links: [`svg-skin-pack.md`](./svg-skin-pack.md),
-[`mechaharness-dynamic-tool-graph.md`](./mechaharness-dynamic-tool-graph.md),
+Cross-links: [`mechaharness-dynamic-tool-graph.md`](./mechaharness-dynamic-tool-graph.md),
 [`interactive-chat-channels.md`](./interactive-chat-channels.md),
-[`mechaharness-host-friction.md`](./mechaharness-host-friction.md) (HF-05).
+[`mechaharness-host-friction.md`](./mechaharness-host-friction.md) (HF-05),
+[`svg-skin-pack.md`](./svg-skin-pack.md) (Unchartable 0.4.x integration).
+
+Unchartable owns the skin artwork, state rendering, fonts and compositor.
+The visual descriptions below express product intent; June consumes the released
+pack and keeps only layout, semantic state mapping and interaction behavior.
 
 ## Primary utility (non-negotiable)
 

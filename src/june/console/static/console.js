@@ -1,3 +1,6 @@
+import { loadSkin } from "./skin.js";
+import { skinInterface } from "./ui-skin.js";
+
 import { JuneConsoleShell } from "./shell.js?v=bt-activity";
 import { GraphViewport, selectScene } from "./graph.js?v=bt-activity";
 import { mountChatPanel } from "./chat.js";
@@ -117,3 +120,8 @@ window.juneConsole = {
   viewport,
   openWatch: (runId) => shell.openInstanceWatchDialog(runId, { GraphViewport }),
 };
+
+loadSkin().then(skinInterface).catch((error) => {
+  console.error("Unchartable interface failed", error);
+  document.documentElement.dataset.skinError = "true";
+});

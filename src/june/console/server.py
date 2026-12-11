@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from importlib import resources
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from june.channels import ChatService
@@ -40,7 +43,31 @@ def create_app(
             "Web console requires the console extra: pip install 'june[console]'"
         )
 
-    app = FastAPI(title="June Console", version="0.1.0")
+    from unchartable.skin_pack import export_skin_library
+
+    # Export via the dependency's public API: artwork, modules and fonts always
+    # come from the same installed distribution, including in a built June wheel.
+    library = TemporaryDirectory(prefix="june-unchartable-")
+    try:
+        library_root = export_skin_library(Path(library.name) / "library")
+    except Exception:
+        library.cleanup()
+        raise
+
+    @asynccontextmanager
+    async def lifespan(app: Any) -> AsyncIterator[None]:
+        if not library_root.exists():
+            export_skin_library(library_root)
+        try:
+            yield
+        finally:
+            shutil.rmtree(library_root)
+
+    app = FastAPI(title="June Console", version="0.1.0", lifespan=lifespan)
+    app.state.skin_library = library
+    app.mount(
+        "/unchartable", StaticFiles(directory=str(library_root)), name="unchartable"
+    )
     static_root = _static_directory()
     if static_root.is_dir() and StaticFiles is not None:
         app.mount("/static", StaticFiles(directory=str(static_root)), name="static")
@@ -68,7 +95,7 @@ def create_app(
 
     @app.get("/creator")
     async def creator() -> Any:
-        """Agent creator preview — flowchart authoring + BT skin gallery."""
+        """Agent creator preview — flowchart authoring + Unchartable skin gallery."""
         return FileResponse(static_root / "creator.html")
 
     @app.get("/api/snapshot")

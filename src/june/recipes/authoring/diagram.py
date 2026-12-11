@@ -17,13 +17,7 @@ class RecipeDiagramService:
     """Build Unchartable flow diagrams from June authoring documents."""
 
     def to_typed_diagram(self, document: RecipeDocument) -> Any:
-        try:
-            from unchartable import DiagramEdge, DiagramGroup, DiagramNode, TypedDiagram
-        except ImportError as exc:  # pragma: no cover - optional extra
-            raise RuntimeError(
-                "unchartable is required for diagram render "
-                "(pip install 'june[authoring]' on Python ≥ 3.11)"
-            ) from exc
+        from unchartable import DiagramEdge, DiagramGroup, DiagramNode, TypedDiagram
 
         if not document.nodes:
             raise ValueError("recipe document has no nodes")

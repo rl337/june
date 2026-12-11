@@ -1,16 +1,8 @@
-/** Agent creator preview — flowchart + glyph packs via Unchartable Loader JS. */
+/** Agent creator preview using Unchartable flowchart and glyph artwork. */
 
-import {
-  appendFlowShape,
-  appendSkinnedGlyph,
-  ensureFlowchartDefs,
-  injectFlowchartDefsSync,
-  injectSkinDefsSync,
-  labelInk,
-  loadSkinPack,
-  packTokens,
-} from "./skin.js";
-import { loadPack } from "./svg-skin-pack/loader.js";
+import { appendFlowShape, appendSkinnedGlyph, loadSkin } from "./skin.js";
+import { resetDiagram } from "./diagram.js";
+import { skinInterface } from "./ui-skin.js";
 
 const SAMPLE_FLOW = [
   { id: "start", shape: "terminator", label: "wake", x: 40, y: 40, w: 120, h: 48 },
@@ -36,7 +28,7 @@ const GLYPH_ROW = [
   { glyph: "bead", frontier: "occupied", label: "bead" },
   { glyph: "plaque", frontier: "recent", label: "plaque" },
   { glyph: "badge", frontier: "idle", label: "badge" },
-  { glyph: "door", frontier: "idle", label: "door" },
+  { glyph: "door", frontier: "idle", label: "door (tiled)" },
 ];
 
 function el(name, attrs = {}) {
@@ -53,16 +45,13 @@ function centerOf(n) {
   return { x: n.x + n.w / 2, y: n.y + n.h / 2 };
 }
 
-function drawFlow(svg, btPack, flowPack) {
-  while (svg.firstChild) svg.removeChild(svg.firstChild);
-  injectSkinDefsSync(svg, btPack);
-  injectFlowchartDefsSync(svg, flowPack);
+function drawFlow(svg) {
+  resetDiagram(svg);
 
   svg.setAttribute("viewBox", "0 0 760 260");
   const root = el("g", { class: "flow-root" });
   svg.appendChild(root);
 
-  const tokens = flowPack.manifest.tokens || {};
   const byId = Object.fromEntries(SAMPLE_FLOW.map((n) => [n.id, n]));
   for (const [a, b, label] of SAMPLE_EDGES) {
     const from = byId[a];
@@ -71,11 +60,11 @@ function drawFlow(svg, btPack, flowPack) {
     const p2 = centerOf(to);
     const midX = (p1.x + p2.x) / 2;
     const path = el("path", {
+      class: "flow-edge",
       d: `M ${p1.x} ${p1.y} C ${midX} ${p1.y}, ${midX} ${p2.y}, ${p2.x} ${p2.y}`,
       fill: "none",
-      stroke: tokens.edge_idle || "#8994aa",
+      stroke: "var(--edge)",
       "stroke-width": 1.6,
-      "marker-end": "url(#edgeArrow)",
     });
     root.appendChild(path);
     if (label) {
@@ -85,7 +74,7 @@ function drawFlow(svg, btPack, flowPack) {
         class: "flow-label",
         "font-size": 11,
         "text-anchor": "middle",
-        fill: tokens.accent || "#4459b8",
+        fill: "var(--accent)",
       });
       t.textContent = label;
       root.appendChild(t);
@@ -93,26 +82,15 @@ function drawFlow(svg, btPack, flowPack) {
   }
 
   for (const n of SAMPLE_FLOW) {
-    appendFlowShape(
-      root,
-      n.shape,
-      n.x,
-      n.y,
-      n.w,
-      n.h,
-      n.label,
-      flowPack.manifest,
-    );
+    appendFlowShape(root, n.shape, n.x, n.y, n.w, n.h, n.label);
   }
 }
 
-function drawSkins(svg, btPack, doorW) {
-  while (svg.firstChild) svg.removeChild(svg.firstChild);
-  injectSkinDefsSync(svg, btPack);
+function drawSkins(svg, manifest, doorW) {
+  resetDiagram(svg);
   svg.setAttribute("viewBox", "0 0 420 280");
   const root = el("g", { class: "skin-root" });
   svg.appendChild(root);
-  const manifest = btPack.manifest;
 
   let x = 16;
   let y = 24;
@@ -135,7 +113,6 @@ function drawSkins(svg, btPack, doorW) {
       y: softH + 16,
       "text-anchor": "middle",
       class: "skin-label",
-      fill: packTokens(manifest).ink,
       "font-size": 11,
     });
     t.textContent = item.label;
@@ -148,7 +125,8 @@ function drawSkins(svg, btPack, doorW) {
     }
   }
 
-  const doorY = 160;
+  // Variable-length doors use the sizing policy shipped in the pack.
+  const doorY = 212;
   const doorH = 56;
   const widths = [64, doorW, Math.min(260, doorW + 80)];
   let dx = 16;
@@ -168,7 +146,6 @@ function drawSkins(svg, btPack, doorW) {
       y: doorH + 16,
       "text-anchor": "middle",
       class: "skin-label",
-      fill: labelInk(manifest, "idle"),
       "font-size": 11,
     });
     t.textContent = `${Math.round(w)}px door`;
@@ -176,6 +153,7 @@ function drawSkins(svg, btPack, doorW) {
     root.appendChild(g);
     dx += w + 16;
   }
+  svg.setAttribute("viewBox", `0 0 ${Math.max(420, dx)} 310`);
 }
 
 async function main() {
@@ -193,15 +171,14 @@ async function main() {
     "<li>subroutine — nested MH tiles</li>",
   ].join("");
 
-  const btPack = await loadSkinPack();
-  const flowPack = await loadPack("/static/skins/flowchart-basic/");
-  await ensureFlowchartDefs(flowSvg);
+  const manifest = await loadSkin();
+  skinInterface(manifest);
 
-  drawFlow(flowSvg, btPack, flowPack);
+  drawFlow(flowSvg);
   const redrawSkins = () => {
     const doorW = Number(slider.value);
     out.textContent = String(doorW);
-    drawSkins(skinSvg, btPack, doorW);
+    drawSkins(skinSvg, manifest, doorW);
   };
   slider.addEventListener("input", redrawSkins);
   redrawSkins();
@@ -211,6 +188,6 @@ main().catch((err) => {
   console.error(err);
   document.body.insertAdjacentHTML(
     "beforeend",
-    `<p style="color:#ff8ec8;padding:1rem">Skin pack load refused: ${String(err)}</p>`,
+    "<p class=chat-error>Unchartable skin could not be loaded.</p>",
   );
 });
