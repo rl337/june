@@ -23,7 +23,11 @@ where). Bubble Trouble is the **aesthetic** we expand — not a flat SVG clone.
 ## Ownership
 
 - **June:** live continuous-zoom world (`world.py` + `graph.js`), multi-locus
-  execution lighting, stacks/bands, inspector, Bubble Trouble chrome.
+  execution lighting, stacks/bands, inspector; consumes Bubble Trouble
+  appearance via Unchartable SVG Skin Pack v1 + Loader JS only.
+- **Unchartable:** normative SVG Skin Pack schema/validation/loaders
+  ([`svg-skin-pack.md`](./svg-skin-pack.md) → Unchartable SoT); packaged
+  `bubble-trouble` / `flowchart-basic` artifacts.
 - **MechaHarness:** `NodeComponent` kinds, checkpoint nest, edge reasons,
   `recipes render` layout semantics (inspiration only — do not embed MH SVG).
 

@@ -609,7 +609,14 @@ class OpenAIModelRoleService:
             if not isinstance(payload, dict):
                 payload = {}
 
-            def _pick(role: ModelRole, *, _payload: dict[str, Any] = payload, _allowed: set[str] = allowed, _candidates: list[str] = candidates) -> RoleAssignment:
+            def _pick(
+                role: ModelRole,
+                *,
+                _payload: dict[str, Any] = payload,
+                _allowed: set[str] = allowed,
+                _candidates: list[str] = candidates,
+                _gen: str = gen,
+            ) -> RoleAssignment:
                 raw = _payload.get(role)
                 if isinstance(raw, str):
                     model, rationale = raw, ""
@@ -622,7 +629,7 @@ class OpenAIModelRoleService:
                 if model not in _allowed:
                     fallback = _candidates[0]
                     rationale = (
-                        f"evaluator pick {model!r} not in {gen}; using {fallback}. "
+                        f"evaluator pick {model!r} not in {_gen}; using {fallback}. "
                         + rationale
                     ).strip()
                     model = fallback

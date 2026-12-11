@@ -34,6 +34,42 @@ def test_graph_renders_seeded_nodes(page: Page) -> None:
     assert "minute" in ids
 
 
+def test_graph_uses_pack_tokens_for_labels_and_edges(page: Page) -> None:
+    """Released pack colours win over retired hardcoded artwork and CSS."""
+    page.wait_for_selector("#canvas .skin-pack-instance")
+    paints = page.evaluate(
+        """async () => {
+          const {loadSkin} = await import('/static/skin.js');
+          const {manifest} = await loadSkin();
+          const label = document.querySelector('#canvas .graph-node .node-label');
+          const edge = document.querySelector('#canvas .graph-edge');
+          const live = edge.classList.contains('is-live');
+          const markerUrl = getComputedStyle(edge).markerEnd;
+          const markerId = markerUrl.match(/#([^"\\)]+)/)?.[1];
+          const marker = markerId && document.getElementById(markerId);
+          const probe = document.createElement('span');
+          document.body.append(probe);
+          const rgb = colour => {
+            probe.style.color = colour;
+            return getComputedStyle(probe).color;
+          };
+          const expectedInk = rgb(manifest.tokens.ink);
+          const expectedEdge = rgb(live ? manifest.states.frontier.running.stroke
+            : manifest.tokens.edge_idle);
+          probe.remove();
+          return {
+            ink: getComputedStyle(label).fill, expectedInk,
+            edge: getComputedStyle(edge).stroke, expectedEdge,
+            markerFill: marker?.querySelector('path')?.getAttribute('fill'),
+          };
+        }"""
+    )
+    assert paints["ink"] == paints["expectedInk"]
+    assert paints["edge"] == paints["expectedEdge"]
+    assert paints["markerFill"] == "context-stroke"
+
+
+
 def test_zoom_controls_update_level(page: Page) -> None:
     level = page.locator("#zoom-level")
     before = level.inner_text()

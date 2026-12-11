@@ -45,6 +45,9 @@ console = [
 authoring = [
   # Compatibility extra: Unchartable is now a required dependency.
 ]
+skins = [
+  # Compatibility extra: skins come from the required Unchartable dependency.
+]
 container = [
   "mechaharness>=0.5.0",
   "fastapi>=0.115",

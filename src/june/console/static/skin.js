@@ -25,7 +25,7 @@ export function loadSkin() {
         occupied: states.frontier.occupied.stroke,
         danger: states.frontier.failed.stroke,
         hard: tokens.edge_idle, soft: tokens.accent, teal: tokens.accent,
-        edge: styles.diagram.edge_colour,
+        edge: tokens.edge_idle,
         "skin-title-height": `${loaded.manifest.families.chrome.window.content_inset.top}px`,
         "font-body": fonts.sans, "font-mono": fonts.mono,
       };
